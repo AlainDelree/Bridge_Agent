@@ -252,9 +252,13 @@ attendre qu'aucune issue en écriture ne soit en cours.
    Utiliser `login_requis` pour toute route de l'interface manipulant des
    données ou des actions. Laisser **sans** `login_requis` uniquement les
    endpoints qui doivent rester accessibles sans session : `/login`,
-   `/login_post`, `/logout`, `/heartbeat`. (Rappel : `login_requis` n'est actif
-   qu'en mode `--externe` avec un mot de passe configuré ; en mode local il
-   laisse tout passer.)
+   `/login_post`, `/logout`. (Rappel : `login_requis` n'est actif qu'en mode
+   `--externe`/`--lan` avec un mot de passe configuré ; en mode local il
+   laisse tout passer.) `/heartbeat` est sous `login_requis` depuis l'issue
+   #962 (voir §19) ; les sept routes `/notifier-*` restent, elles, sans
+   `login_requis` — leur propre garde (secret partagé, §19) ne se pose PAS
+   en l'enveloppant comme `login_requis`, mais via un crochet
+   `before_request` séparé (`app/garde_notifier.py`).
 
 5. **Vérifier** : `python3 -m py_compile app/mon_module.py app/__init__.py`,
    puis lancer `python3 new_issue.py` et tester la route.
@@ -2222,6 +2226,88 @@ UNIQUEMENT en `--externe` par `configurer_reseau()` — sûr dans ce mode
 car `new_issue.py` y fournit `ssl_context` à `app.run()`, donc le port
 5100 n'accepte alors QUE des connexions TLS (aucun accès HTTP direct n'est
 possible pendant que le mode `--externe` tourne).
+
+## 19. Garde des routes `/notifier-*`, secret partagé et `/heartbeat` sous `login_requis` (issue #962)
+
+Suite du premier audit de Bridge_Agent (#113 de Diagnostique_Programme,
+règles SEC-015 « authentification exigée dès que la surface exposée peut
+écrire » et SEC-029 « garde couvrant tous les chemins ») : les sept routes
+`/notifier-fin-issue`, `/notifier-debut-issue`, `/notifier-fichier-recu`,
+`/notifier-creation-issue`, `/notifier-fichier-refuse`,
+`/notifier-case-decochee` et `/notifier-issue-a-surveiller` n'ont jamais
+porté `login_requis` (appelées par des scripts locaux, pas par le
+navigateur — §18 les exemptait déjà explicitement du contrôle d'origine).
+Deux d'entre elles ont un effet réel sur l'état persistant
+(`/notifier-case-decochee`, `/notifier-issue-a-surveiller`) ; les autres
+diffusent de faux événements SSE. La garde CSRF (§18) seule ne suffisait
+pas : en `--externe`, le tunnel cloudflared tourne SUR cette machine, donc
+ses requêtes relayées arrivent aussi depuis la boucle locale (voir le
+commentaire de `_adresse_cliente` dans `app/auth.py`).
+
+**Garde commune** — `app/garde_notifier.py::garde_notifier`, crochet
+`before_request` posé dans `create_app()` en plus de (pas à la place de)
+`garde_csrf_origine` (§18). Ne s'applique qu'aux chemins commençant par
+`/notifier-` (`request.path.startswith("/notifier-")`) : couvre par
+construction toute future route de cette famille, sans qu'il faille penser
+à l'y ajouter (SEC-029 ; voir `tests/test_garde_notifier_962.py`, qui
+parcourt `app.url_map`). Refuse (403, message générique qui ne révèle pas
+la condition en cause) toute requête qui ne remplit pas LES QUATRE
+conditions suivantes :
+1. adresse source = boucle locale (`remote_addr` 127.0.0.1/::1) ;
+2. aucun en-tête posé par le tunnel — familles `Cf-*` et `X-Forwarded-*` ;
+3. aucun en-tête `Origin` (un script n'en envoie jamais, un navigateur si
+   — ferme aussi la porte à un site web ouvert dans le navigateur) ;
+4. secret partagé (en-tête `X-Secret-Notifications`) présent et correct —
+   comparaison à temps constant (`hmac.compare_digest`). Secret serveur
+   absent/illisible/vide → refus de TOUTES les requêtes `/notifier-*`,
+   jamais d'acceptation par défaut.
+
+Une fois ces conditions passées, la taille du corps est bornée
+(`MAX_CORPS_OCTETS`, 400 — pas 403, ce n'est plus une question
+d'authentification).
+
+**Secret partagé** — `app/secret_notifications.py`, même principe que
+`configs/secret_key.bin` (issue #676) : `configs/secret_notifications.bin`,
+créé par `create_app()` s'il est absent (création EXCLUSIVE,
+`os.O_CREAT|os.O_EXCL`, droits 600 posés DIRECTEMENT par `os.open`, sans
+fenêtre où le fichier existerait avec des droits plus permissifs ; droits
+resserrés à 600 s'il existait déjà avec d'autres permissions). Nom
+volontairement SANS extension `.conf` : le garde-fou de `watcher.py`
+(`_empreinte_configs`/`_restaurer_configs_modifies`, issue #318) ne
+surveille que `configs/*.conf`, jamais ce fichier. Propre à CHAQUE
+MACHINE, jamais partagé entre le ThinkPad et le PC Windows (décision
+d'Alain) : `watcher.py` et les scripts sont le même code sur les deux,
+mais chaque machine a son propre couple `new_issue`/watcher et vise
+toujours SA PROPRE interface locale. Jamais committé (`.gitignore`), jamais
+journalisé ni affiché. `scripts/traitement_fin.py` et
+`scripts/watcher_issues_inbox.py` le relisent à CHAQUE appel (jamais à
+l'import) et l'envoient hexadécimal dans l'en-tête dédié ; fichier
+absent/illisible → appel SAUTÉ et journalisé en une ligne (journal du
+script, ou sortie d'erreur à défaut), jamais d'exception.
+
+**Validation des entrées** — `app/validation_notifier.py` (numéro entier
+strictement positif, nom de fichier simple, textes/listes de taille
+bornée) + vérification que `projet`/`depot` correspond à un projet
+RÉELLEMENT configuré (`app.projets.projet_par_nom`/`projet_par_depot`),
+appliquée PAR ROUTE (`app/fin_issue.py`, `app/cases_cochees.py`,
+`app/notifications_poller.py`) avant tout effet — 400 si invalide.
+
+**`/heartbeat` sous `login_requis`** — contrairement aux sept routes
+ci-dessus, `/heartbeat` (`app/cycle_vie.py`) est appelé par le NAVIGATEUR
+(`static/js/app.js`), jamais par un script local : il ne peut donc pas
+porter le secret partagé, mais peut porter la session comme le reste de
+l'interface. Vérifié dans le code (pas seulement supposé) : il n'est
+chargé que par la page principale (déjà derrière `login_requis`),
+`templates/login.html` ne l'appelle jamais — la protection ne retire donc
+rien d'utile avant connexion. Session expirée/déconnectée dans un onglet
+resté ouvert : le `fetch('/heartbeat', ...).catch(() => {})` de
+`static/js/app.js` suit la redirection 302 vers `/login` sans jamais lever
+d'erreur JS (promesse résolue, pas rejetée) — le heartbeat cesse
+simplement de faire avancer `LAST_HEARTBEAT`, exactement comme `/events`
+(déjà sous `login_requis`) cesse de faire avancer `LAST_SSE_ACTIVITE` dans
+le même cas : `surveiller_heartbeat()` (`app/cycle_vie.py`) finit par
+couper le serveur, un comportement déjà présent avant cette issue, pas une
+régression.
 
 ---
 

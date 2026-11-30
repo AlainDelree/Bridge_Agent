@@ -132,6 +132,7 @@ from flask import jsonify, request
 import notifications
 import etat_rate_limit  # état partagé du quota GraphQL (issue #615)
 from app.projets import lister_projets, projet_par_depot
+from app import validation_notifier as vn  # noqa: (issue #962, validation d'entrée)
 # Réutilise la logique de repérage de l'ACK de /issues-en-attente plutôt que
 # de la dupliquer (issue #624 — voir _verifier_issue_surveillee ci-dessous).
 from app.issues import _commentaires_issue, _debut_traitement
@@ -329,14 +330,21 @@ def route_surveiller_issue():
     JSON {"depot": ..., "numero": ..., "labels": [...]}. Sans authentification
     (appelé par un script local, pas par un navigateur) — même famille que
     /notifier-fin-issue. Best-effort côté appelant : si new_issue.py n'est pas
-    lancé, l'appel échoue silencieusement (voir traitement_fin.py)."""
+    lancé, l'appel échoue silencieusement (voir traitement_fin.py).
+
+    Validation (issue #962) : `depot` doit correspondre EXACTEMENT au champ
+    DEPOT d'un projet configuré, `numero` un entier strictement positif,
+    `labels` une liste de taille bornée."""
     corps  = request.get_json(silent=True) or {}
     depot  = corps.get("depot")
     numero = corps.get("numero")
     labels = corps.get("labels") or []
     if not depot or numero is None:
         return jsonify(ok=False, erreur="depot et numero requis"), 400
-    surveillee = ajouter_issue_surveillee(depot, int(numero), [str(l) for l in labels])
+    if not (isinstance(depot, str) and projet_par_depot(depot) is not None
+            and vn.numero_valide(numero) and vn.liste_labels_valide(labels)):
+        return jsonify(ok=False, erreur="entrée invalide"), 400
+    surveillee = ajouter_issue_surveillee(depot, numero, [str(l) for l in labels])
     return jsonify(ok=True, surveillee=surveillee)
 
 

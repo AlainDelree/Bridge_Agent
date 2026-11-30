@@ -19,6 +19,8 @@ sys.path.insert(0, str(DOSSIER_SCRIPT))
 
 import etat_cases_cochees as ecc  # noqa: E402
 from app.fin_issue import _diffuser  # noqa: E402 (issue #720, diffusion SSE ci-dessous)
+from app.projets import projet_par_nom  # noqa: E402 (issue #962, validation d'entrée)
+from app import validation_notifier as vn  # noqa: E402
 
 
 def lire_cases(nom_projet):
@@ -78,13 +80,18 @@ def notifier_case_decochee():
 
     Corps JSON {"projet", "numero"}. Pas d'authentification — appelé par un
     script local, jamais par un navigateur, même raison que
-    `/notifier-fichier-recu` (`app/fin_issue.py`)."""
+    `/notifier-fichier-recu` (`app/fin_issue.py`).
+
+    Validation (issue #962) : `projet` configuré, `numero` entier
+    strictement positif — avant tout effet (décoche + diffusion SSE)."""
     corps = request.get_json(silent=True) or {}
     projet = corps.get("projet")
     numero = corps.get("numero")
     if not projet or numero is None:
         return jsonify(ok=False, erreur="projet et numero requis"), 400
-    ok, erreur = decocher_et_diffuser(projet, int(numero))
+    if not isinstance(projet, str) or projet_par_nom(projet) is None or not vn.numero_valide(numero):
+        return jsonify(ok=False, erreur="entrée invalide"), 400
+    ok, erreur = decocher_et_diffuser(projet, numero)
     if not ok:
         return jsonify(ok=False, erreur=erreur), 500
     return jsonify(ok=True)

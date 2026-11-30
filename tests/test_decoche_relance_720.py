@@ -94,7 +94,12 @@ def _payload(message: str) -> dict:
 # 1. Route Flask app/cases_cochees.py::notifier_case_decochee
 # ─────────────────────────────────────────────────────────────────────────
 
-def test_route_decoche_issue_cochee_et_diffuse_evenement():
+def test_route_decoche_issue_cochee_et_diffuse_evenement(monkeypatch):
+    # issue #962 : la route valide désormais que "projet" est un projet
+    # RÉELLEMENT configuré (projet_par_nom) — ce worktree de test n'a aucun
+    # configs/*.conf réel, donc "bridge_agent" est simulé comme configuré.
+    monkeypatch.setattr(route_cc, "projet_par_nom",
+                         lambda nom: object() if nom == "bridge_agent" else None)
     with _EtatIsole():
         ecc.cocher_issue("bridge_agent", 629)
         q = _reabonner()
@@ -109,7 +114,9 @@ def test_route_decoche_issue_cochee_et_diffuse_evenement():
         assert _payload(message) == {"projet": "bridge_agent", "numero": 629}
 
 
-def test_route_decoche_issue_non_cochee_aucun_effet_aucune_erreur():
+def test_route_decoche_issue_non_cochee_aucun_effet_aucune_erreur(monkeypatch):
+    monkeypatch.setattr(route_cc, "projet_par_nom",
+                         lambda nom: object() if nom == "bridge_agent" else None)
     with _EtatIsole():
         ecc.cocher_issue("bridge_agent", 1)   # une AUTRE issue, cochée
         q = _reabonner()

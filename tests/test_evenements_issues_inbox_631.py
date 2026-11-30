@@ -110,13 +110,23 @@ def test_notifier_fichier_recu_sans_fichier_400():
 
 
 def test_notifier_creation_issue_diffuse_evenement_avec_fichier():
-    q = _reabonner()
-    with APP_FLASK.test_request_context(
-            "/notifier-creation-issue", method="POST",
-            json={"projet": "bridge_agent", "numero": 42, "titre": "Une tâche",
-                  "fichier": "lot.txt", "labels": ["bridge", "for-linux"],
-                  "timing": {"timeout": 300, "max_essais": 3}}):
-        rep = fi.notifier_creation_issue()
+    # issue #962 : la route valide désormais que "projet" est un projet
+    # RÉELLEMENT configuré (projet_par_nom) — ce worktree de test n'a aucun
+    # configs/*.conf réel, donc "bridge_agent" est simulé comme configuré.
+    # Patch manuel (pas `monkeypatch` : ce fichier est aussi exécuté en
+    # DIRECT par main(), sans injection de fixture pytest).
+    ancien_projet_par_nom = fi.projet_par_nom
+    fi.projet_par_nom = lambda nom: object() if nom == "bridge_agent" else None
+    try:
+        q = _reabonner()
+        with APP_FLASK.test_request_context(
+                "/notifier-creation-issue", method="POST",
+                json={"projet": "bridge_agent", "numero": 42, "titre": "Une tâche",
+                      "fichier": "lot.txt", "labels": ["bridge", "for-linux"],
+                      "timing": {"timeout": 300, "max_essais": 3}}):
+            rep = fi.notifier_creation_issue()
+    finally:
+        fi.projet_par_nom = ancien_projet_par_nom
     assert rep.get_json()["ok"] is True
     assert _payload(q.get_nowait()) == {
         "projet": "bridge_agent", "numero": 42, "titre": "Une tâche", "fichier": "lot.txt",

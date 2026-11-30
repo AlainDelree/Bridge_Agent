@@ -97,6 +97,17 @@ def create_app() -> Flask:
     from app.garde_csrf import enregistrer_garde
     enregistrer_garde(app)
 
+    # Garde commune des routes /notifier-* (issue #962, suite au premier
+    # audit de Bridge_Agent, règles SEC-015/SEC-029) : secret partagé,
+    # propre à cette machine — créé automatiquement (droits 600, création
+    # exclusive) s'il est absent, jamais committé (voir .gitignore et
+    # app/secret_notifications.py). Indépendante de la garde CSRF
+    # ci-dessus, posée en plus (pas à la place).
+    from app.secret_notifications import assurer_secret_notifications
+    assurer_secret_notifications()
+    from app.garde_notifier import enregistrer_garde_notifier
+    enregistrer_garde_notifier(app)
+
     # Versionnage des fichiers statiques (cache-busting) : url_statique() et
     # importmap_socle() disponibles dans les gabarits (issue #625, étape 1).
     from app.statique import enregistrer_aides_statiques
@@ -231,7 +242,13 @@ def _enregistrer_routes(app: Flask) -> None:
     # ─── Avancement d'une issue en cours (issue #887) : commits + fichiers du
     # worktree dédié, strictement en lecture ────────────────────────────────
     app.add_url_rule("/avancement/<nom_projet>/<numero>", "avancement_issue", login_requis(avancement_issue), methods=["GET"])
-    app.add_url_rule("/heartbeat", "heartbeat", heartbeat, methods=["POST"])
+    # /heartbeat (issue #962) : sous login_requis comme le reste de
+    # l'interface — vérifié dans le code (pas seulement supposé) : il n'est
+    # appelé que par static/js/app.js (chargé par la page principale,
+    # elle-même derrière login_requis) et jamais par templates/login.html.
+    # PAS la garde du secret (app/garde_notifier.py) : le navigateur ne peut
+    # pas la porter, ce n'est pas un script local.
+    app.add_url_rule("/heartbeat", "heartbeat", login_requis(heartbeat), methods=["POST"])
     app.add_url_rule("/events", "events", login_requis(events))
     app.add_url_rule("/quitter", "quitter", login_requis(quitter), methods=["POST"])
     # ─── SSE de début/fin d'issue (issues #350, #515) : rafraîchissement quasi

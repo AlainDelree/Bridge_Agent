@@ -40,6 +40,8 @@ from threading import Lock
 from flask import Response, current_app, jsonify, request
 
 from app.auth import login_requis  # noqa: F401 (exporté pour l'enregistrement des routes)
+from app.projets import projet_par_nom
+from app import validation_notifier as vn
 
 DOSSIER_SCRIPT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(DOSSIER_SCRIPT))
@@ -88,12 +90,19 @@ def _diffuser(nom_evenement: str, payload: dict) -> None:
 def _pousser_evenement(nom_evenement: str):
     """Factorise le POST JSON {"projet":..., "numero":...} → diffusion de
     `event: <nom_evenement>` à toutes les files abonnées. Partagé par
-    notifier_fin_issue et notifier_debut_issue (issue #515)."""
+    notifier_fin_issue et notifier_debut_issue (issue #515).
+
+    Validation des entrées (issue #962) : `projet` doit être celui d'un
+    projet RÉELLEMENT configuré (un .conf existant, relu à chaque appel via
+    `projet_par_nom`) et `numero` un entier strictement positif — avant
+    toute diffusion SSE."""
     corps = request.get_json(silent=True) or {}
     projet = corps.get("projet")
     numero = corps.get("numero")
     if not projet or numero is None:
         return jsonify(ok=False, erreur="projet et numero requis"), 400
+    if not isinstance(projet, str) or projet_par_nom(projet) is None or not vn.numero_valide(numero):
+        return jsonify(ok=False, erreur="entrée invalide"), 400
 
     _diffuser(nom_evenement, {"projet": projet, "numero": numero})
     return jsonify(ok=True)
@@ -177,11 +186,16 @@ def notifier_fichier_recu():
     scripts/watcher_issues_inbox.py dès qu'il prend en charge un fichier
     déposé dans issues_inbox/ (avant tout parsing/validation). Corps JSON
     {"fichier": <nom>}. Pousse un événement SSE `fichier_recu`. Pas
-    d'authentification, même raison que notifier_fin_issue."""
+    d'authentification, même raison que notifier_fin_issue.
+
+    Validation (issue #962) : `fichier` doit être un simple nom (sans
+    séparateur de chemin), de longueur raisonnable."""
     corps = request.get_json(silent=True) or {}
     fichier = corps.get("fichier")
     if not fichier:
         return jsonify(ok=False, erreur="fichier requis"), 400
+    if not vn.nom_fichier_valide(fichier):
+        return jsonify(ok=False, erreur="nom de fichier invalide"), 400
     _diffuser("fichier_recu", {"fichier": fichier})
     return jsonify(ok=True)
 
@@ -193,15 +207,30 @@ def notifier_creation_issue():
     JSON {"projet", "numero", "titre", "fichier", "labels", "timing"} (fichier
     = nom du fichier d'origine ; labels/timing = enrichissement de l'issue
     #634, voir emettre_creation_issue). Pas d'authentification, même raison
-    que notifier_fin_issue."""
+    que notifier_fin_issue.
+
+    Validation (issue #962) : `projet` configuré, `numero` entier
+    strictement positif, `titre` de longueur bornée, `fichier` (optionnel)
+    un simple nom de fichier, `labels`/`timing` de taille bornée — avant
+    tout effet (diffusion SSE)."""
     corps = request.get_json(silent=True) or {}
     projet = corps.get("projet")
     numero = corps.get("numero")
     titre = corps.get("titre")
     if not projet or numero is None or not titre:
         return jsonify(ok=False, erreur="projet, numero et titre requis"), 400
-    emettre_creation_issue(projet, numero, titre, fichier=corps.get("fichier"),
-                            labels=corps.get("labels"), timing=corps.get("timing"))
+    fichier = corps.get("fichier")
+    labels = corps.get("labels") if corps.get("labels") is not None else []
+    timing = corps.get("timing") if corps.get("timing") is not None else {}
+    if not (isinstance(projet, str) and projet_par_nom(projet) is not None
+            and vn.numero_valide(numero)
+            and vn.texte_valide(titre, vn.MAX_TITRE)
+            and (fichier is None or vn.nom_fichier_valide(fichier))
+            and vn.liste_labels_valide(labels)
+            and vn.timing_valide(timing)):
+        return jsonify(ok=False, erreur="entrée invalide"), 400
+    emettre_creation_issue(projet, numero, titre, fichier=fichier,
+                            labels=labels, timing=timing)
     return jsonify(ok=True)
 
 
@@ -211,14 +240,21 @@ def notifier_fichier_refuse():
     mono-issue entier, ou un bloc d'un lot multi-issues). Corps JSON
     {"fichier", "titre", "motif"} (titre absent/null si le bloc n'a même pas
     livré de #Titre: exploitable). Pas d'authentification, même raison que
-    notifier_fin_issue."""
+    notifier_fin_issue.
+
+    Validation (issue #962) : `fichier` un simple nom de fichier, `motif`
+    de longueur bornée, `titre` (optionnel) de longueur bornée."""
     corps = request.get_json(silent=True) or {}
     fichier = corps.get("fichier")
     motif = corps.get("motif")
     if not fichier or not motif:
         return jsonify(ok=False, erreur="fichier et motif requis"), 400
+    titre = corps.get("titre") or None
+    if not (vn.nom_fichier_valide(fichier) and vn.texte_valide(motif, vn.MAX_MOTIF)
+            and vn.texte_valide(titre, vn.MAX_TITRE, requis=False)):
+        return jsonify(ok=False, erreur="entrée invalide"), 400
     _diffuser("fichier_refuse", {
-        "fichier": fichier, "titre": corps.get("titre") or None, "motif": motif,
+        "fichier": fichier, "titre": titre, "motif": motif,
     })
     return jsonify(ok=True)
 

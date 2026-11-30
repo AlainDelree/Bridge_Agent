@@ -231,20 +231,51 @@ URL_NOTIFIER_CREATION_ISSUE = "http://localhost:5100/notifier-creation-issue"
 URL_NOTIFIER_FICHIER_REFUSE = "http://localhost:5100/notifier-fichier-refuse"
 URL_NOTIFIER_CASE_DECOCHEE  = "http://localhost:5100/notifier-case-decochee"
 
+# Secret partagé des routes /notifier-* (issue #962, suite au premier audit
+# de Bridge_Agent, règles SEC-015/SEC-029) — propre à CETTE machine, jamais
+# partagé avec le PC Windows (même fichier que celui créé par
+# app/secret_notifications.py côté serveur, voir ce module pour le détail).
+# Relu à CHAQUE appel (jamais à l'import) : l'ordre de démarrage entre
+# new_issue.py et ce script ne doit pas compter.
+FICHIER_SECRET_NOTIFICATIONS = DOSSIER_SCRIPT / "configs" / "secret_notifications.bin"
+HEADER_SECRET_NOTIFICATIONS  = "X-Secret-Notifications"
+
+
+def _lire_secret_notifications() -> bytes | None:
+    """Relit le secret À CHAQUE appel, jamais mis en cache (issue #962) —
+    None si le fichier est absent, illisible, ou vide."""
+    try:
+        contenu = FICHIER_SECRET_NOTIFICATIONS.read_bytes()
+    except OSError:
+        return None
+    return contenu if contenu else None
+
 
 def _poster_best_effort(url: str, payload: dict) -> None:
     """POST JSON best-effort vers new_issue.py — timeout court, échec
     silencieux si le serveur n'est pas lancé. Factorise le mécanisme partagé
     par _notifier_issue_a_surveiller (issue #624) et les trois émetteurs SSE
     issues_inbox ci-dessous (issue #631). Neutralisé pendant les tests
-    (issue #635, utils.notifications_reseau_neutralisees)."""
+    (issue #635, utils.notifications_reseau_neutralisees).
+
+    Secret partagé (issue #962) : si le fichier est absent ou illisible,
+    l'appel est SAUTÉ (pas de requête envoyée) et journalisé en une ligne
+    dans le journal habituel de ce script (`log`, voir configurer_logs())
+    — jamais d'exception, l'appel reste « au mieux » comme avant cette
+    issue."""
     if utils.notifications_reseau_neutralisees():
+        return
+    secret = _lire_secret_notifications()
+    if secret is None:
+        log.warning(f"notification sautée ({url}) : secret_notifications.bin introuvable ou illisible")
         return
     try:
         corps = json.dumps(payload).encode("utf-8")
         requete = urllib.request.Request(
             url, data=corps,
-            headers={"Content-Type": "application/json"}, method="POST",
+            headers={"Content-Type": "application/json",
+                     HEADER_SECRET_NOTIFICATIONS: secret.hex()},
+            method="POST",
         )
         urllib.request.urlopen(requete, timeout=1).close()
     except Exception:

@@ -89,6 +89,15 @@ URL_NOTIFIER_FIN_ISSUE     = "http://localhost:5100/notifier-fin-issue"
 URL_NOTIFIER_DEBUT_ISSUE   = "http://localhost:5100/notifier-debut-issue"
 TIMEOUT_NOTIFIER_FIN_ISSUE = 1   # s — new_issue.py non lancé ne doit jamais retarder le bip
 
+# Secret partagé des routes /notifier-* (issue #962, suite au premier audit
+# de Bridge_Agent, règles SEC-015/SEC-029) — propre à CETTE machine, jamais
+# partagé avec le PC Windows (même fichier que celui créé par
+# app/secret_notifications.py côté serveur, voir ce module pour le détail).
+# Relu à CHAQUE appel (jamais à l'import) : l'ordre de démarrage entre
+# new_issue.py et ce script ne doit pas compter.
+FICHIER_SECRET_NOTIFICATIONS  = Path(__file__).resolve().parent.parent / "configs" / "secret_notifications.bin"
+HEADER_SECRET_NOTIFICATIONS   = "X-Secret-Notifications"
+
 FICHIER_SON_ACTIF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "son_actif.txt")
 
 
@@ -194,6 +203,16 @@ def son_a_jouer(projet: str | None, numero) -> str:
     return son_actif()
 
 
+def _lire_secret_notifications() -> bytes | None:
+    """Relit le secret À CHAQUE appel, jamais mis en cache (issue #962) —
+    None si le fichier est absent, illisible, ou vide."""
+    try:
+        contenu = FICHIER_SECRET_NOTIFICATIONS.read_bytes()
+    except OSError:
+        return None
+    return contenu if contenu else None
+
+
 def _notifier(url: str, projet: str, numero: str):
     """POST JSON {"projet", "numero"} best-effort vers new_issue.py, timeout
     court et échec silencieux — new_issue.py n'est pas toujours lancé, et ce
@@ -201,14 +220,26 @@ def _notifier(url: str, projet: str, numero: str):
     notifier_fin_issue et notifier_debut_issue (issue #515). Neutralisé
     pendant les tests (issue #635, utils.notifications_reseau_neutralisees) :
     un projet/numéro fictif de test ne doit jamais atteindre un new_issue.py
-    réellement lancé sur le poste."""
+    réellement lancé sur le poste.
+
+    Secret partagé (issue #962) : si le fichier est absent ou illisible,
+    l'appel est SAUTÉ (pas de requête envoyée) et journalisé en une ligne
+    sur la sortie d'erreur (ce script n'a pas de journal dédié) — jamais
+    d'exception, l'appel reste « au mieux » comme avant cette issue."""
     if utils.notifications_reseau_neutralisees():
+        return
+    secret = _lire_secret_notifications()
+    if secret is None:
+        print(f"notification sautée ({url}) : secret_notifications.bin introuvable ou illisible",
+              file=sys.stderr)
         return
     try:
         corps = json.dumps({"projet": projet, "numero": int(numero)}).encode("utf-8")
         requete = urllib.request.Request(
             url, data=corps,
-            headers={"Content-Type": "application/json"}, method="POST",
+            headers={"Content-Type": "application/json",
+                     HEADER_SECRET_NOTIFICATIONS: secret.hex()},
+            method="POST",
         )
         urllib.request.urlopen(requete, timeout=TIMEOUT_NOTIFIER_FIN_ISSUE).close()
     except Exception:
