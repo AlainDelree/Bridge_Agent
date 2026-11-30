@@ -45,3 +45,20 @@ identite_locale.conf
 # jamais toucher à la doc de l'outil — à donner tel quel à son propre
 # assistant, jamais committé.
 PROJETS_LOCAUX.md
+# Jeton GitHub chiffré, mort (Alain a vérifié qu'il n'ouvre plus rien) —
+# fichier chiffré : jamais dans le dépôt (issue #963, SEC-011 de l'audit #113).
+gh.bin
+# Copie racine, obsolète, de la clé publique de bootstrap CCW — le code
+# utilise désormais configs/ccw_bootstrap_publique.pem (déjà gitignoré
+# ci-dessus) ; clé : jamais dans le dépôt (issue #963, SEC-011).
+bootstrap_publique.pem
+# Reste d'un essai (issue #913) — fichier parasite sans intérêt dans
+# l'historique git (issue #963).
+test_pause_p1.txt
+# Vieille capture d'écran de l'interface, fichier parasite (issue #963).
+screen/Image_collee.png
+# Garde-fou général : aucun fichier chiffré ou clé ne doit être suivi à la
+# racine (SEC-011) — vérifié au préalable qu'aucun fichier légitime suivi
+# n'a ces extensions à la racine (issue #963).
+/*.bin
+/*.pem

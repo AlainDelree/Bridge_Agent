@@ -2309,6 +2309,20 @@ le même cas : `surveiller_heartbeat()` (`app/cycle_vie.py`) finit par
 couper le serveur, un comportement déjà présent avant cette issue, pas une
 régression.
 
+## 20. Retrait des fichiers chiffrés/clés parasites du suivi git (issue #963)
+
+Suite du premier audit de Bridge_Agent (#113 de Diagnostique_Programme,
+règle SEC-011 « aucun secret, même chiffré, dans le dépôt ») : `gh.bin`
+(jeton GitHub chiffré, mort), `bootstrap_publique.pem` (copie racine
+obsolète — le code utilise `configs/ccw_bootstrap_publique.pem`, déjà
+gitignoré), `test_pause_p1.txt` et `screen/Image_collee.png` (fichiers
+parasites) étaient suivis par git à tort. Retirés du suivi (`git rm
+--cached`, copies locales conservées, aucune réécriture d'historique) et
+ajoutés au `.gitignore`, avec un garde-fou général `/*.bin` / `/*.pem` à la
+racine. `tests/test_secrets_hors_suivi_git_963.py` échoue si un fichier
+`.bin`/`.pem`/`.key`/`.p12`/`.pfx` redevient suivi par `git ls-files`,
+hors `EXCEPTIONS` (vide par défaut).
+
 ---
 
 *Document technique interne — voir `BRIDGE_AGENT_DOC.md` pour l'usage du bridge.*
