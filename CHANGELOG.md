@@ -9,6 +9,16 @@ milliers de caractères sur une seule ligne logique, coûteux à relire et
 
 Convention d'ajout : voir §10 de `BRIDGE_AGENT_DOC.md`.
 
+## 1 décembre 2026 — issue #965
+
+Suite de l'issue #964 : son instantané « au chargement du module » ne réglait que le cas pytest (tous les modules chargés avant tout test). Sous le vrai crochet `pre-push`, `tests/lancer_tous_les_tests.py` lance chaque fichier de test dans un processus séparé l'un après l'autre, dans la même extraction `git archive` : des tests passant avant `test_secrets_hors_suivi_git_963.py` recréent `configs/secret_key.bin` et `configs/secret_notifications.bin` (normalement gitignorés), que le test — sans `.git` pour distinguer suivi/gitignoré — prenait alors pour des fichiers suivis. Exclure `configs/` aurait ouvert un angle mort sur l'endroit le plus exposé ; solution retenue : faire passer ce test en tout premier.
+
+**`tests/lancer_tous_les_tests.py`** : nouvelle liste `FICHIERS_PRIORITAIRES = ("test_secrets_hors_suivi_git_963.py",)`, triée en tête de la liste des fichiers exécutés (le reste gardant le tri alphabétique habituel). Aucune extension ni liste `EXCEPTIONS` touchée côté test ; aucun changement de comportement dans un vrai dépôt (`git ls-files`) ni sous pytest.
+
+**Vérification réelle** (`git archive HEAD` après commit du fix, suite lancée avec `tests/lancer_tous_les_tests.py` et le Python du venv du projet) : (a) extraction propre → tout passe (147 fichiers), y compris le test #963, malgré `configs/secret_key.bin`/`secret_notifications.bin` recréés ensuite par d'autres tests ; (b) `.pem` ajouté à la racine de l'extraction avant la suite → le test échoue, suite en échec ; (c) `.bin` ajouté sous `configs/` avant la suite → le test échoue, suite en échec. `pytest tests/` dans le dépôt : 802 passés, aucun échec.
+
+**Documentation** : `ARCHITECTURE.md` §20 complété d'une phrase sur l'ordre d'exécution et sa raison. `CONTEXTE.md` non touché (déjà au plafond, et aucune règle/convention n'a changé — seul un détail interne du lanceur de tests évolue).
+
 ## 1 décembre 2026 — issue #964
 
 Suite de l'issue #963 : son test `tests/test_secrets_hors_suivi_git_963.py` passait dans le dépôt mais faisait refuser tous les pushes, car le crochet `pre-push` de Bridge_Agent n'exécute pas les tests dans le dépôt — il extrait le commit poussé avec `git archive` dans un dossier temporaire sans `.git`, où `git ls-files` s'arrête avec le code 128. Défaut situé dans le test, pas dans le crochet (non versionné, non modifié ici).
