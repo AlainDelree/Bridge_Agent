@@ -2324,7 +2324,13 @@ racine. `tests/test_secrets_hors_suivi_git_963.py` échoue si un fichier
 hors `EXCEPTIONS` (vide par défaut). Ce test fonctionne aussi dans une
 copie sans `.git` (extraction `git archive`, comme le fait le crochet
 `pre-push`) : il bascule alors sur un parcours direct des fichiers du
-dossier (issue #964).
+dossier (issue #964), figé dans un instantané pris au chargement du module
+pour ne pas être contaminé par d'autres tests qui recréent en cours de
+route des fichiers normalement gitignorés (`configs/secret_key.bin`,
+etc.) ; `tests/lancer_tous_les_tests.py` l'exécute en tout premier (liste
+`FICHIERS_PRIORITAIRES`) pour que cet instantané voie l'extraction telle
+que livrée, avant que les autres tests de la suite n'y écrivent quoi que
+ce soit (issue #965).
 
 ---
 

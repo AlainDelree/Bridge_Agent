@@ -27,6 +27,14 @@ que sur un chemin `venv/` en dur, pour ne pas déclencher de faux positif
 dans un environnement équivalent installé ailleurs (ex. provisioning
 Windows, qui installe directement dans l'interpréteur système sans venv).
 
+`FICHIERS_PRIORITAIRES` liste les fichiers à exécuter en tête, avant le
+tri alphabétique du reste — issue #965 : `test_secrets_hors_suivi_git_963.py`
+doit s'exécuter avant tout autre test de la suite, pour voir l'extraction
+`git archive` telle que livrée par le crochet `pre-push`, avant que
+d'autres tests n'y recréent des fichiers normalement gitignorés
+(`configs/secret_key.bin`, etc.) qu'il prendrait à tort pour suivis par git
+en l'absence de `.git`.
+
 Exécution :  python3 tests/lancer_tous_les_tests.py
 Sortie      :  code 0 si tous les fichiers réussissent (code de sortie 0
                 chacun), 1 si au moins un échoue ou dépasse son délai,
@@ -52,6 +60,19 @@ DELAI_MAX_PAR_FICHIER = 120  # secondes
 DEPENDANCES_REQUISES = ("flask", "werkzeug", "pytest")
 
 CODE_ENVIRONNEMENT_INVALIDE = 2
+
+# Fichiers à exécuter en premier, avant tous les autres (tri alphabétique
+# normal pour le reste) — issue #965 : dans une extraction `git archive`
+# sans `.git` (crochet `pre-push`), `test_secrets_hors_suivi_git_963.py`
+# distingue un fichier suivi d'un fichier gitignoré par simple parcours du
+# dossier, faute de `git ls-files` disponible ; il doit donc voir
+# l'extraction telle que livrée avant que d'autres tests de la suite n'y
+# recréent `configs/secret_key.bin` / `configs/secret_notifications.bin`
+# (normalement gitignorés), sous peine de les prendre pour des fichiers
+# suivis. Sous pytest, ce n'est pas nécessaire : l'instantané pris au
+# chargement du module (issue #964) suffit, tous les modules étant chargés
+# avant l'exécution du moindre test.
+FICHIERS_PRIORITAIRES = ("test_secrets_hors_suivi_git_963.py",)
 
 
 def dependances_manquantes(noms=None) -> list[str]:
@@ -138,6 +159,11 @@ def main() -> int:
     if not fichiers:
         print("Aucun fichier tests/test_*.py trouvé.")
         return 1
+
+    prioritaires = [f for f in fichiers if f.name in FICHIERS_PRIORITAIRES]
+    prioritaires.sort(key=lambda f: FICHIERS_PRIORITAIRES.index(f.name))
+    reste = [f for f in fichiers if f.name not in FICHIERS_PRIORITAIRES]
+    fichiers = prioritaires + reste
 
     echecs = []
     debut_total = time.monotonic()
