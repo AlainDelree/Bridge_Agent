@@ -108,8 +108,18 @@ def _fichiers_a_risque(fichiers: "list[str]", exceptions: "set[str]") -> "list[s
         if f.lower().endswith(EXTENSIONS_SURVEILLEES) and f not in exceptions)
 
 
+# Instantané pris au chargement du module (phase de collecte pytest, avant
+# l'exécution de tout test) — pas dans la fonction de test elle-même. En mode
+# sans dépôt git, le parcours direct du dossier ne doit lister que les
+# fichiers de l'extraction `git archive` initiale, pas des fichiers créés en
+# cours de route par effet de bord d'autres tests de la suite (ex.
+# `configs/secret_key.bin`, régénéré à la volée par `create_app()` — constaté
+# en conditions réelles du crochet `pre-push`, issue #964).
+_FICHIERS_SUIVIS_AU_CHARGEMENT = _fichiers_suivis(RACINE)
+
+
 def test_aucun_fichier_chiffre_ou_cle_suivi():
-    a_risque = _fichiers_a_risque(_fichiers_suivis(RACINE), EXCEPTIONS)
+    a_risque = _fichiers_a_risque(_FICHIERS_SUIVIS_AU_CHARGEMENT, EXCEPTIONS)
     assert not a_risque, (
         "fichier(s) chiffré(s) ou clé(s) suivi(s) par git (SEC-011, issue "
         f"#963) : {a_risque} — retirer du suivi (`git rm --cached`) et "
