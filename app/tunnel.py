@@ -13,6 +13,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 # Racine du projet (dossier parent du package app/).
 DOSSIER_SCRIPT = Path(__file__).resolve().parent.parent
@@ -94,6 +95,12 @@ def demarrer_tunnel(app_instance):
     url_tunnel = lire_url_tunnel(config_tunnel)
     if url_tunnel:
         print(f"URL : {url_tunnel}")
+        # Hôte public du tunnel (sans schéma ni port — port standard 443,
+        # omis par le navigateur dans Origin/Host comme dans la liste
+        # d'hôtes acceptés, issue #961 : app.garde_csrf._hotes_acceptes()
+        # le relit dynamiquement depuis app.config, inconnu avant cet
+        # appel — seuls les hôtes locaux sont alors acceptés en --externe).
+        app_instance.config["TUNNEL_HOTE"] = urlsplit(url_tunnel).netloc.lower()
     else:
         print(f"URL : impossible de la lire, consultez {config_tunnel}")
 

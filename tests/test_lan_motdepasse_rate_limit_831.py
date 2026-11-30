@@ -39,6 +39,29 @@ def _app(acces_reseau: bool, mot_de_passe: str = HASH_MOT_DE_PASSE):
     return app
 
 
+def _client(app):
+    """Client de test dont les requêtes portent un Host réaliste (hôte:port) :
+    le client de test Flask recalcule toujours HTTP_HOST depuis son URL de
+    base ('localhost' SANS port, 'environ_base' est ignoré pour cette clé
+    précise) — la garde d'hôtes acceptés (issue #961, app/garde_csrf.py)
+    refuserait ce Host pour le port réel de l'application
+    (app.config['PORT']). On pose donc le Host voulu via environ_overrides,
+    seul appliqué EN DERNIER par werkzeug (donc jamais écrasé) : chaque
+    appel du client (get/post/...) le reçoit automatiquement sans toucher
+    aux appels existants, sauf s'ils fixent déjà eux-mêmes HTTP_HOST."""
+    client = app.test_client()
+    _open_sans_host = client.open
+
+    def _open_avec_host(*args, **kwargs):
+        overrides = dict(kwargs.get("environ_overrides") or {})
+        overrides.setdefault("HTTP_HOST", f"localhost:{app.config['PORT']}")
+        kwargs["environ_overrides"] = overrides
+        return _open_sans_host(*args, **kwargs)
+
+    client.open = _open_avec_host
+    return client
+
+
 def _reset_blocage_adresses():
     auth._ECHECS_PAR_ADRESSE.clear()
 
@@ -51,7 +74,7 @@ def _echouer_login(client, adresse, mot_de_passe="mauvais"):
 def scenario_lan_page_protegee_redirige_sans_session():
     """En --lan, une page protégée redirige vers /login sans session."""
     app = _app(acces_reseau=True)
-    with app.test_client() as client:
+    with _client(app) as client:
         rep = client.get("/", follow_redirects=False)
         assert rep.status_code == 302, f"Attendu une redirection, reçu {rep.status_code}"
         assert "/login" in rep.headers.get("Location", ""), rep.headers.get("Location")
@@ -61,7 +84,7 @@ def scenario_lan_page_accessible_apres_connexion():
     """En --lan, la page s'ouvre après une connexion réussie (même adresse)."""
     _reset_blocage_adresses()
     app = _app(acces_reseau=True)
-    with app.test_client() as client:
+    with _client(app) as client:
         rep = client.post("/login", data={"mot_de_passe": MOT_DE_PASSE_CLAIR},
                            environ_overrides={"REMOTE_ADDR": "10.0.0.1"},
                            follow_redirects=False)
@@ -76,7 +99,7 @@ def scenario_local_sans_login():
     """Le mode local (ACCES_RESEAU=False) reste accessible sans connexion,
     même si un mot de passe est configuré (aucune régression)."""
     app = _app(acces_reseau=False)
-    with app.test_client() as client:
+    with _client(app) as client:
         rep = client.get("/", follow_redirects=False)
         assert rep.status_code == 200, (
             f"Le mode local ne doit jamais exiger de connexion : {rep.status_code}")
@@ -116,12 +139,12 @@ def scenario_blocage_par_adresse_independant_session():
     _reset_blocage_adresses()
     app = _app(acces_reseau=True)
     adresse_attaquante = "203.0.113.9"
-    with app.test_client() as client:
+    with _client(app) as client:
         for _ in range(auth.MAX_ECHECS_LOGIN):
             _echouer_login(client, adresse_attaquante)
 
     # Nouvelle session (nouveau cookie), même adresse : refusée d'office.
-    with app.test_client() as nouvelle_session:
+    with _client(app) as nouvelle_session:
         rep = nouvelle_session.post(
             "/login", data={"mot_de_passe": MOT_DE_PASSE_CLAIR},
             environ_overrides={"REMOTE_ADDR": adresse_attaquante})
@@ -130,7 +153,7 @@ def scenario_blocage_par_adresse_independant_session():
             "et une session neuve")
 
     # Une autre adresse n'est pas affectée par le blocage de la première.
-    with app.test_client() as autre_client:
+    with _client(app) as autre_client:
         rep = autre_client.post(
             "/login", data={"mot_de_passe": MOT_DE_PASSE_CLAIR},
             environ_overrides={"REMOTE_ADDR": "198.51.100.4"})
@@ -144,7 +167,7 @@ def scenario_succes_remet_compteur_a_zero():
     _reset_blocage_adresses()
     app = _app(acces_reseau=True)
     adresse = "203.0.113.50"
-    with app.test_client() as client:
+    with _client(app) as client:
         for _ in range(auth.MAX_ECHECS_LOGIN - 1):
             _echouer_login(client, adresse)
         rep = client.post("/login", data={"mot_de_passe": MOT_DE_PASSE_CLAIR},
@@ -155,7 +178,7 @@ def scenario_succes_remet_compteur_a_zero():
         "Un succès doit retirer l'adresse du suivi des échecs")
 
     # Une nouvelle session de la même adresse n'est plus bloquée.
-    with app.test_client() as nouvelle_session:
+    with _client(app) as nouvelle_session:
         rep = nouvelle_session.get("/login")
         assert rep.status_code == 200 and auth.MESSAGE_BLOCAGE not in rep.get_data(as_text=True)
 
@@ -168,7 +191,7 @@ def scenario_blocage_expire_horloge_simulee():
     adresse = "203.0.113.77"
     horodatage = [1_000_000.0]
     with mock.patch.object(auth.time, "time", lambda: horodatage[0]):
-        with app.test_client() as client:
+        with _client(app) as client:
             for _ in range(auth.MAX_ECHECS_LOGIN):
                 _echouer_login(client, adresse)
             assert auth._adresse_bloquee(adresse), "L'adresse doit être bloquée après 5 échecs"
@@ -184,7 +207,7 @@ def scenario_blocage_expire_horloge_simulee():
             # doit pas fausser la mesure du blocage PAR ADRESSE, seul testé
             # ici — cf. scenario_blocage_par_adresse_independant_session
             # pour la session neuve + adresse bloquée (cas inverse).
-            with app.test_client() as nouvelle_session:
+            with _client(app) as nouvelle_session:
                 rep = nouvelle_session.post(
                     "/login", data={"mot_de_passe": MOT_DE_PASSE_CLAIR},
                     environ_overrides={"REMOTE_ADDR": adresse})

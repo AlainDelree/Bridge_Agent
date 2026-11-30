@@ -32,6 +32,7 @@ from threading import Thread, Timer
 from app import create_app, etat
 import etat_son_issue
 from app.tunnel import demarrer_tunnel, arreter_tunnel
+from app.garde_csrf import configurer_reseau
 from app.cycle_vie import surveiller_heartbeat
 from app.notifications_poller import surveiller_transitions
 from app.watchers import surveiller_redemarrages_differes
@@ -250,6 +251,12 @@ def main():
     host, schema, acces_reseau = _mode_reseau(args)
     app.config["ACCES_RESEAU"] = acces_reseau
 
+    # Mode réseau + port, lus dynamiquement par la garde CSRF/hôtes acceptés
+    # (issue #961, app/garde_csrf.py) à chaque requête : pose aussi
+    # SESSION_COOKIE_SECURE (True uniquement en --externe).
+    mode_reseau = "externe" if args.externe else ("lan" if args.lan else "local")
+    configurer_reseau(app, mode_reseau, args.port)
+
     erreur_mdp = _erreur_mot_de_passe_manquant(acces_reseau, app.config["MOT_DE_PASSE"])
     if erreur_mdp:
         print(erreur_mdp)
@@ -339,7 +346,7 @@ def main():
     if not args.no_browser:
         Timer(1.2, lambda: webbrowser.open(f"{schema}://localhost:{args.port}")).start()
 
-    mode_label = "externe" if args.externe else ("lan" if args.lan else "local")
+    mode_label = mode_reseau
     print(f"Bridge Agent — interface web sur {schema}://localhost:{args.port}"
           f" ({mode_label})")
     if args.lan:

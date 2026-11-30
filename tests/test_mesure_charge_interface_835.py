@@ -35,6 +35,29 @@ def _app():
     return app
 
 
+def _client(app):
+    """Client de test dont les requêtes portent un Host réaliste (hôte:port) :
+    le client de test Flask recalcule toujours HTTP_HOST depuis son URL de
+    base ('localhost' SANS port, 'environ_base' est ignoré pour cette clé
+    précise) — la garde d'hôtes acceptés (issue #961, app/garde_csrf.py)
+    refuserait ce Host pour le port réel de l'application
+    (app.config['PORT']). On pose donc le Host voulu via environ_overrides,
+    seul appliqué EN DERNIER par werkzeug (donc jamais écrasé) : chaque
+    appel du client (get/post/...) le reçoit automatiquement sans toucher
+    aux appels existants, sauf s'ils fixent déjà eux-mêmes HTTP_HOST."""
+    client = app.test_client()
+    _open_sans_host = client.open
+
+    def _open_avec_host(*args, **kwargs):
+        overrides = dict(kwargs.get("environ_overrides") or {})
+        overrides.setdefault("HTTP_HOST", f"localhost:{app.config['PORT']}")
+        kwargs["environ_overrides"] = overrides
+        return _open_sans_host(*args, **kwargs)
+
+    client.open = _open_avec_host
+    return client
+
+
 def _journal_temporaire(chemin):
     """Réinitialise le logger nommé module-level pour qu'il écrive dans
     `chemin` (dossier temporaire) plutôt que logs/charge_interface.log —
@@ -174,7 +197,7 @@ def scenario_hooks_comptent_une_requete_sans_fuite_de_route():
     ces lignes)."""
     _reset_compteurs()
     app = _app()
-    with app.test_client() as client:
+    with _client(app) as client:
         client.get("/issue/un_vrai_projet/123456")
     _nb, _total, _maxi, route = mci.relever_et_remettre_a_zero()
     assert route == "/issue/<nom_projet>/<numero>", route
@@ -186,7 +209,7 @@ def scenario_route_resume_accepte_corps_bien_forme():
         chemin = Path(d) / "charge_interface.log"
         with _journal_temporaire(chemin):
             app = _app()
-            with app.test_client() as client:
+            with _client(app) as client:
                 rep = client.post("/mesure-precharge", json={
                     "nb_issues_preparees": 4, "nb_requetes": 9,
                     "duree_totale_ms": 512.0, "duree_max_ms": 211.5, "mode": "repli",
@@ -203,7 +226,7 @@ def scenario_route_resume_accepte_corps_bien_forme():
 
 def scenario_route_resume_rejette_champ_inconnu():
     app = _app()
-    with app.test_client() as client:
+    with _client(app) as client:
         rep = client.post("/mesure-precharge", json={
             "nb_issues_preparees": 1, "nb_requetes": 1, "duree_totale_ms": 1,
             "duree_max_ms": 1, "mode": "moderne", "titre_issue": "fuite potentielle",
@@ -214,7 +237,7 @@ def scenario_route_resume_rejette_champ_inconnu():
 
 def scenario_route_resume_rejette_champ_manquant():
     app = _app()
-    with app.test_client() as client:
+    with _client(app) as client:
         rep = client.post("/mesure-precharge", json={
             "nb_issues_preparees": 1, "nb_requetes": 1, "duree_totale_ms": 1, "mode": "moderne",
         })
@@ -223,7 +246,7 @@ def scenario_route_resume_rejette_champ_manquant():
 
 def scenario_route_resume_rejette_valeur_non_numerique():
     app = _app()
-    with app.test_client() as client:
+    with _client(app) as client:
         for champ in ci.CHAMPS_NUMERIQUES_RESUME:
             corps = {
                 "nb_issues_preparees": 1, "nb_requetes": 1,
@@ -236,7 +259,7 @@ def scenario_route_resume_rejette_valeur_non_numerique():
 
 def scenario_route_resume_rejette_nombre_negatif():
     app = _app()
-    with app.test_client() as client:
+    with _client(app) as client:
         rep = client.post("/mesure-precharge", json={
             "nb_issues_preparees": -1, "nb_requetes": 1,
             "duree_totale_ms": 1, "duree_max_ms": 1, "mode": "moderne",
@@ -246,7 +269,7 @@ def scenario_route_resume_rejette_nombre_negatif():
 
 def scenario_route_resume_rejette_mode_invalide():
     app = _app()
-    with app.test_client() as client:
+    with _client(app) as client:
         rep = client.post("/mesure-precharge", json={
             "nb_issues_preparees": 1, "nb_requetes": 1,
             "duree_totale_ms": 1, "duree_max_ms": 1, "mode": "autre_chose",
@@ -256,7 +279,7 @@ def scenario_route_resume_rejette_mode_invalide():
 
 def scenario_route_resume_rejette_corps_trop_gros():
     app = _app()
-    with app.test_client() as client:
+    with _client(app) as client:
         rep = client.post(
             "/mesure-precharge",
             data="x" * (ci.TAILLE_MAX_CORPS_RESUME + 1),
@@ -272,7 +295,7 @@ def scenario_route_resume_exige_connexion_si_acces_reseau():
     app = _app()
     app.config["ACCES_RESEAU"] = True
     app.config["MOT_DE_PASSE"] = "un_hash_quelconque"
-    with app.test_client() as client:
+    with _client(app) as client:
         rep = client.post("/mesure-precharge", json={
             "nb_issues_preparees": 1, "nb_requetes": 1,
             "duree_totale_ms": 1, "duree_max_ms": 1, "mode": "moderne",

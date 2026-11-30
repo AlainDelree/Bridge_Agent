@@ -2185,6 +2185,44 @@ pour une vraie erreur réseau disponible), la calibration du TIMEOUT (§12),
 les verrous (§11.1), l'interruption par issue (#949, §11.6) restent
 strictement inchangés. `configs/*.conf` n'a reçu aucune modification.
 
+## 18. Garde CSRF, liste d'hôtes acceptés et cookie de session (issue #961)
+
+Premier audit de Bridge_Agent (#113 de Diagnostique_Programme, règle
+SEC-018) : aucune des 53 routes POST et 3 routes DELETE n'avait de
+protection contre les requêtes envoyées depuis un autre site — risque
+présent même en local, sans mot de passe (n'importe quel site ouvert dans
+le navigateur peut viser `127.0.0.1:5100`), aggravé en `--lan`/`--externe`
+où une session par cookie est en jeu.
+
+`app/garde_csrf.py::garde_csrf_origine` (crochet `before_request`, posé
+dans `create_app()` avant les crochets de mesure de charge) pose deux
+contrôles, sans jeton CSRF ni changement du JavaScript :
+- **Origine** — requête POST/PUT/PATCH/DELETE avec un en-tête `Origin`
+  présent dont l'hôte diffère de l'hôte de la requête (`Origin: null`
+  compte comme différent) → 403. `Origin` absent (scripts/outils locaux,
+  ex. `/notifier-*`) laisse passer : leur propre garde est une issue
+  séparée.
+- **Liste d'hôtes acceptés** — TOUTE requête (lecture comprise : seul
+  rempart contre le rebinding DNS, où un site hostile pointé sur
+  127.0.0.1 envoie un `Origin` égal à son `Host`) doit avoir un `Host`
+  (hôte:port) dans la liste DYNAMIQUE du mode réseau courant
+  (`_hotes_acceptes`, relue à chaque requête depuis `app.config` —
+  `PORT`/`MODE_RESEAU` posés par `new_issue.py` via
+  `garde_csrf.configurer_reseau()`, `TUNNEL_HOTE` posé par
+  `app/tunnel.py::demarrer_tunnel` une fois le tunnel levé). `127.0.0.1`
+  et `localhost` restent acceptés dans les trois modes (appels locaux des
+  scripts) ; `--lan` ajoute l'adresse IP de la machine (déterminée par
+  connexion UDP factice) et son nom d'hôte ; `--externe` ajoute l'hôte
+  public du tunnel, connu seulement après son démarrage.
+
+Cookie de session (`app.config`, posé dans `create_app()`) :
+`SESSION_COOKIE_SAMESITE = "Lax"` dans les trois modes ; `HttpOnly` déjà
+actif par défaut dans Flask ; `SESSION_COOKIE_SECURE` posé à `True`
+UNIQUEMENT en `--externe` par `configurer_reseau()` — sûr dans ce mode
+car `new_issue.py` y fournit `ssl_context` à `app.run()`, donc le port
+5100 n'accepte alors QUE des connexions TLS (aucun accès HTTP direct n'est
+possible pendant que le mode `--externe` tourne).
+
 ---
 
 *Document technique interne — voir `BRIDGE_AGENT_DOC.md` pour l'usage du bridge.*

@@ -38,6 +38,29 @@ def _app():
     return app
 
 
+def _client(app):
+    """Client de test dont les requêtes portent un Host réaliste (hôte:port) :
+    le client de test Flask recalcule toujours HTTP_HOST depuis son URL de
+    base ('localhost' SANS port, 'environ_base' est ignoré pour cette clé
+    précise) — la garde d'hôtes acceptés (issue #961, app/garde_csrf.py)
+    refuserait ce Host pour le port réel de l'application
+    (app.config['PORT']). On pose donc le Host voulu via environ_overrides,
+    seul appliqué EN DERNIER par werkzeug (donc jamais écrasé) : chaque
+    appel du client (get/post/...) le reçoit automatiquement sans toucher
+    aux appels existants, sauf s'ils fixent déjà eux-mêmes HTTP_HOST."""
+    client = app.test_client()
+    _open_sans_host = client.open
+
+    def _open_avec_host(*args, **kwargs):
+        overrides = dict(kwargs.get("environ_overrides") or {})
+        overrides.setdefault("HTTP_HOST", f"localhost:{app.config['PORT']}")
+        kwargs["environ_overrides"] = overrides
+        return _open_sans_host(*args, **kwargs)
+
+    client.open = _open_avec_host
+    return client
+
+
 def _journal_temporaire(chemin):
     """Même technique que tests/test_journal_reouverture_stream_937.py."""
     logger = logging.getLogger("bridge_agent.charge_interface")
@@ -76,7 +99,7 @@ def scenario_route_accepte_corps_bien_forme_liste():
         chemin = Path(d) / "charge_interface.log"
         with _journal_temporaire(chemin):
             app = _app()
-            with app.test_client() as client:
+            with _client(app) as client:
                 rep = client.post("/journal-rendu-differe",
                                    json={"type_rendu": "liste", "duree_report_ms": 123})
                 assert rep.status_code == 200, rep.get_data(as_text=True)
@@ -94,7 +117,7 @@ def scenario_route_accepte_corps_bien_forme_ligne():
         chemin = Path(d) / "charge_interface.log"
         with _journal_temporaire(chemin):
             app = _app()
-            with app.test_client() as client:
+            with _client(app) as client:
                 rep = client.post("/journal-rendu-differe",
                                    json={"type_rendu": "ligne", "duree_report_ms": 0})
                 assert rep.status_code == 200, rep.get_data(as_text=True)
@@ -104,7 +127,7 @@ def scenario_route_accepte_corps_bien_forme_ligne():
 
 def scenario_route_rejette_type_rendu_inconnu():
     app = _app()
-    with app.test_client() as client:
+    with _client(app) as client:
         rep = client.post("/journal-rendu-differe",
                            json={"type_rendu": "tableau", "duree_report_ms": 1})
         assert rep.status_code == 400, rep.status_code
@@ -113,7 +136,7 @@ def scenario_route_rejette_type_rendu_inconnu():
 
 def scenario_route_rejette_champ_inconnu():
     app = _app()
-    with app.test_client() as client:
+    with _client(app) as client:
         rep = client.post("/journal-rendu-differe", json={
             "type_rendu": "liste", "duree_report_ms": 1, "projet": "fuite potentielle",
         })
@@ -122,14 +145,14 @@ def scenario_route_rejette_champ_inconnu():
 
 def scenario_route_rejette_champ_manquant():
     app = _app()
-    with app.test_client() as client:
+    with _client(app) as client:
         rep = client.post("/journal-rendu-differe", json={"type_rendu": "liste"})
         assert rep.status_code == 400, rep.status_code
 
 
 def scenario_route_rejette_duree_non_numerique():
     app = _app()
-    with app.test_client() as client:
+    with _client(app) as client:
         rep = client.post("/journal-rendu-differe",
                            json={"type_rendu": "liste", "duree_report_ms": "vite"})
         assert rep.status_code == 400
@@ -137,7 +160,7 @@ def scenario_route_rejette_duree_non_numerique():
 
 def scenario_route_rejette_duree_negative():
     app = _app()
-    with app.test_client() as client:
+    with _client(app) as client:
         rep = client.post("/journal-rendu-differe",
                            json={"type_rendu": "liste", "duree_report_ms": -1})
         assert rep.status_code == 400
@@ -146,7 +169,7 @@ def scenario_route_rejette_duree_negative():
 def scenario_route_rejette_corps_trop_gros():
     from app import charge_interface as ci
     app = _app()
-    with app.test_client() as client:
+    with _client(app) as client:
         rep = client.post(
             "/journal-rendu-differe",
             data="x" * (ci.TAILLE_MAX_CORPS_RESUME + 1),
@@ -160,7 +183,7 @@ def scenario_route_exige_connexion_si_acces_reseau():
     app = _app()
     app.config["ACCES_RESEAU"] = True
     app.config["MOT_DE_PASSE"] = "un_hash_quelconque"
-    with app.test_client() as client:
+    with _client(app) as client:
         rep = client.post("/journal-rendu-differe",
                            json={"type_rendu": "liste", "duree_report_ms": 1},
                            follow_redirects=False)

@@ -60,6 +60,23 @@ def create_app() -> Flask:
     # friction de reconnexion en mode --externe et l'exposition réseau réelle
     # de ce mode (issue #676).
     app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=30)
+    # Cookie de session SameSite=Lax (issue #961, suite au premier audit de
+    # Bridge_Agent, règle SEC-018) : un site tiers ne peut plus faire porter
+    # le cookie de session par une requête modifiante qu'il déclenche (POST
+    # notamment) ; une navigation normale (clic sur un lien, saisie d'URL)
+    # continue de l'envoyer, comme avant. HttpOnly est déjà actif par défaut
+    # dans Flask (non modifié ici, juste confirmé par le rapport de
+    # clôture). SESSION_COOKIE_SECURE reste à son défaut (False, valable en
+    # local/--lan, HTTP simple) : posé à True uniquement en --externe par
+    # app.garde_csrf.configurer_reseau(), appelée par new_issue.py une fois
+    # le mode CLI connu (après create_app()).
+    app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+    # Port d'écoute et mode réseau par défaut (mode local) — new_issue.py
+    # les met à jour via app.garde_csrf.configurer_reseau() une fois les
+    # arguments CLI connus ; lus dynamiquement à chaque requête par
+    # app.garde_csrf._hotes_acceptes(), jamais figés ici pour de bon.
+    app.config["PORT"] = 5100
+    app.config["MODE_RESEAU"] = "local"
 
     # État partagé (anciennes variables globales de new_issue.py).
     app.config["ACCES_RESEAU"]   = False   # login exigé dès que l'écoute dépasse 127.0.0.1 (--lan/--externe, issue #831)
@@ -73,6 +90,12 @@ def create_app() -> Flask:
     app.config["PROC_TUNNEL"]    = None    # processus cloudflared (mode --externe)
     app.config["FIN_ISSUE_ABONNES"] = []   # files SSE actives /stream, une par onglet Résultats (issue #350)
     app.config["MAJ_AUTO_DEPOT"] = None    # résultat affichable de la mise à jour auto du dépôt au démarrage (issue #868)
+
+    # Garde CSRF (contrôle d'origine) + liste d'hôtes acceptés (issue #961) :
+    # avant tout autre crochet — une requête refusée ici ne doit déclencher
+    # aucun des traitements suivants (mesure de charge comprise).
+    from app.garde_csrf import enregistrer_garde
+    enregistrer_garde(app)
 
     # Versionnage des fichiers statiques (cache-busting) : url_statique() et
     # importmap_socle() disponibles dans les gabarits (issue #625, étape 1).
