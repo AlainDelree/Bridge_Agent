@@ -2321,7 +2321,10 @@ parasites) étaient suivis par git à tort. Retirés du suivi (`git rm
 ajoutés au `.gitignore`, avec un garde-fou général `/*.bin` / `/*.pem` à la
 racine. `tests/test_secrets_hors_suivi_git_963.py` échoue si un fichier
 `.bin`/`.pem`/`.key`/`.p12`/`.pfx` redevient suivi par `git ls-files`,
-hors `EXCEPTIONS` (vide par défaut).
+hors `EXCEPTIONS` (vide par défaut). Ce test fonctionne aussi dans une
+copie sans `.git` (extraction `git archive`, comme le fait le crochet
+`pre-push`) : il bascule alors sur un parcours direct des fichiers du
+dossier (issue #964).
 
 ---
 

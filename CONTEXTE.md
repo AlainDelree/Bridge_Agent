@@ -46,10 +46,11 @@ Référence complète : `BRIDGE_AGENT_DOC.md` (+ `ARCHITECTURE.md`).
 - Issues : `#Titre:` en première ligne du corps.
 - **Scripts `.ps1` : BOM UTF-8 obligatoire** (octets `EF BB BF`) dès la
   création, sinon PowerShell 5.1 plante sur les accents.
+- **Tests** : passent dans une copie sans `.git` (crochet `pre-push` via
+  `git archive`).
 
 ## Index des fichiers de domaine
-Entrées pointant vers leur section (la plupart vivent encore dans les
-documents de référence ci-dessous, voir issue #890) :
+Entrées pointant vers leur section :
 - `docs/contexte/mode_interactif.md` — à lire avant de toucher au mode
   interactif (session tmux, surveillance non bloquante, issue #901).
 - `ARCHITECTURE.md §6` — à lire avant de toucher au socle web
