@@ -2332,6 +2332,11 @@ etc.) ; `tests/lancer_tous_les_tests.py` l'exécute en tout premier (liste
 que livrée, avant que les autres tests de la suite n'y écrivent quoi que
 ce soit (issue #965).
 
+Même audit #113, volet chaîne d'approvisionnement : `requirements.txt` et
+`requirements-dev.txt` épinglent désormais des versions exactes (dépendances
+indirectes comprises) au lieu de simples bornes minimales, pour qu'une
+réinstallation ne tire jamais une version non testée (issue #966).
+
 ---
 
 *Document technique interne — voir `BRIDGE_AGENT_DOC.md` pour l'usage du bridge.*

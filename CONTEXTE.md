@@ -48,6 +48,8 @@ Référence complète : `BRIDGE_AGENT_DOC.md` (+ `ARCHITECTURE.md`).
   création, sinon PowerShell 5.1 plante sur les accents.
 - **Tests** : passent dans une copie sans `.git` (crochet `pre-push` via
   `git archive`).
+- **Dépendances** : versions exactes épinglées (audit #113, #966) ; montée
+  volontaire et testée, jamais automatique.
 
 ## Index des fichiers de domaine
 Entrées pointant vers leur section :

@@ -3,4 +3,18 @@
 # scénarios ciblés au sein d'un script par ailleurs autonome) ; `watcher.py`
 # et `new_issue.py` n'en ont besoin d'aucune en production (cf.
 # requirements.txt, CONTEXTE.md).
-pytest>=8
+#
+# Versions exactes depuis le 01/12/2026 (audit #113, issue #966, même
+# raison que requirements.txt : reproductibilité, maîtrise de la chaîne
+# d'approvisionnement). iniconfig/packaging/pluggy/pygments sont les
+# dépendances indirectes de pytest, épinglées à la version installée.
+# colorama n'est exigé par pytest que sous Windows (condition de
+# plateforme) ; sa version a été relevée sur le PC Windows, pas sur le
+# ThinkPad où le paquet n'est pas installé. Toute montée de version est
+# volontaire et passe par les tests, jamais automatique.
+pytest==9.1.1
+iniconfig==2.3.0
+packaging==26.2
+pluggy==1.6.0
+pygments==2.20.0
+colorama==0.4.6; sys_platform == "win32"
