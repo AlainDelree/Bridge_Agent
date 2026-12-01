@@ -31,6 +31,7 @@ import identite
 import regenerer_tableaux_projets
 from labels_github import LABELS, creer_labels  # noqa: F401 (ré-exportés, voir plus bas)
 from palette import COULEURS_PROJETS_EXISTANTS, PALETTE_COULEURS
+from permissions_conf import ecrire_conf_600
 
 # Racine du dépôt Bridge_Agent : ce script vit à la racine, à côté de watcher.py
 # et du dossier configs/.
@@ -285,6 +286,10 @@ def ecrire_conf(nom: str, depot: str, rep: str, perimetre: str,
                 couleur: str = "") -> Path:
     """Génère configs/<nom>.conf depuis le gabarit. Renvoie le chemin écrit.
 
+    Droits 600 dès la création (issue #967, aucun autre compte du poste ne
+    doit pouvoir le lire — mêmes réglages propres à la machine que
+    configs/secret_notifications.bin, #962) : voir permissions_conf.
+
     Enregistre aussi cette création dans `etat_configs_legitimes` (issue
     #724) : si une issue mode_write tourne en ce moment dans un AUTRE
     projet, le garde-fou #318 de watcher.py ne doit pas supprimer ce .conf
@@ -299,7 +304,7 @@ def ecrire_conf(nom: str, depot: str, rep: str, perimetre: str,
         couleur=couleur,
         modele_ccl=MODELE_CCL_DEFAUT,
     )
-    chemin.write_text(contenu, encoding="utf-8")
+    ecrire_conf_600(chemin, contenu)
     etat_configs_legitimes.enregistrer(chemin.name)
     return chemin
 
@@ -812,8 +817,10 @@ def etape_conf(nom: str, depot: str, rep: str, perimetre: str) -> Path:
         couleur=couleur,
         modele_ccl=MODELE_CCL_DEFAUT,
     )
-    chemin.write_text(contenu, encoding="utf-8")
-    print(f"   ✓ {chemin.relative_to(RACINE)} créé (à partir du gabarit).")
+    # Droits 600 dès la création (issue #967) : voir permissions_conf et le
+    # docstring d'ecrire_conf ci-dessus (même gabarit, chemin Flask).
+    ecrire_conf_600(chemin, contenu)
+    print(f"   ✓ {chemin.relative_to(RACINE)} créé (à partir du gabarit, droits 600).")
     if couleur:
         print(f"   ✓ Couleur d'accent : {couleur}.")
     return chemin

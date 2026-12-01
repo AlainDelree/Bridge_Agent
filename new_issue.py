@@ -39,7 +39,8 @@ from app.watchers import surveiller_redemarrages_differes
 from app.issues_inbox import (watcher_inbox_actif, demarrer_watcher_inbox,
                               arreter_watcher_inbox)
 from etat_cases_cochees import nettoyer_anciennes as nettoyer_cases_cochees
-from watcher import nettoyer_verrous_perimes, tenter_maj_auto_demarrage, forcer_utf8
+from watcher import (nettoyer_verrous_perimes, resserrer_permissions_configs,
+                     tenter_maj_auto_demarrage, forcer_utf8)
 from mesure_charge_interface import demarrer_echantillonnage
 
 DOSSIER_SCRIPT = Path(__file__).resolve().parent
@@ -234,6 +235,14 @@ def main():
     # l'interface (seulement journalisé) ; ne touche jamais aux worktrees ni
     # aux dossiers de travail — uniquement aux fichiers de verrou eux-mêmes.
     nettoyer_verrous_perimes()
+
+    # Resserrement à 600 de configs/*.conf et identite_locale.conf (issue
+    # #967, premier audit de Bridge_Agent — #113 de Diagnostique_Programme) :
+    # réglages propres à la machine (dont les topics de notification), à ne
+    # pas laisser lisibles par les autres comptes du poste. Best-effort,
+    # silencieux si tout est déjà conforme (voir watcher.resserrer_
+    # permissions_configs — journalise elle-même son résumé).
+    resserrer_permissions_configs()
 
     # Trois modes de fonctionnement :
     #   • local (défaut)      : host 127.0.0.1, HTTP simple, sans SSL. Destiné à

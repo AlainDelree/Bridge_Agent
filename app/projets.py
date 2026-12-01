@@ -18,6 +18,7 @@ DOSSIER_SCRIPT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(DOSSIER_SCRIPT))
 
 import etat_configs_legitimes  # noqa: E402
+from permissions_conf import ecrire_conf_600  # noqa: E402
 from watcher import AGENT_PAR_DEFAUT, AGENTS_CONNUS, Config, charger_config  # noqa: E402
 
 
@@ -53,6 +54,9 @@ def sauvegarder_conf(nom_projet: str, nouvelles_valeurs: dict) -> tuple[bool, st
     #724) : si une issue mode_write tourne en ce moment dans un AUTRE projet,
     le garde-fou #318 de watcher.py ne doit pas annuler cette modification
     volontaire en fin de traitement.
+
+    Droits 600 conservés après réécriture (issue #967) : voir
+    permissions_conf.ecrire_conf_600.
 
     AGENT (issue #771) : contrairement aux autres clés éditables, une valeur
     inconnue n'est PAS écrite — rejetée avant toute écriture disque, avec le
@@ -107,7 +111,7 @@ def sauvegarder_conf(nom_projet: str, nouvelles_valeurs: dict) -> tuple[bool, st
         for cle in sorted(manquantes):
             nouvelles_lignes.append(f"{cle} = {a_ecrire[cle]}")
 
-    chemin.write_text("\n".join(nouvelles_lignes) + "\n", encoding="utf-8")
+    ecrire_conf_600(chemin, "\n".join(nouvelles_lignes) + "\n")
     etat_configs_legitimes.enregistrer(chemin.name)
     return True, "Configuration enregistrée."
 

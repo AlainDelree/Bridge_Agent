@@ -2337,6 +2337,15 @@ Même audit #113, volet chaîne d'approvisionnement : `requirements.txt` et
 indirectes comprises) au lieu de simples bornes minimales, pour qu'une
 réinstallation ne tire jamais une version non testée (issue #966).
 
+Même audit #113 : `configs/*.conf` et `identite_locale.conf` (réglages
+propres à la machine, dont les topics de notification) sont désormais
+créés/réécrits en droits 600 (`permissions_conf.py`, même principe que
+`configs/secret_notifications.bin` #962), et resserrés à 600 au démarrage de
+`new_issue.py` s'ils l'étaient moins (`watcher.resserrer_permissions_configs`,
+issue #967) ; le garde-fou #318 (`watcher._restaurer_configs_modifies`) ne
+comparant que le contenu, un simple changement de droits n'est jamais pris
+pour une modification à restaurer.
+
 ---
 
 *Document technique interne — voir `BRIDGE_AGENT_DOC.md` pour l'usage du bridge.*

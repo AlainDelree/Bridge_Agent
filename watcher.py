@@ -75,6 +75,9 @@ import etat_rate_limit
 # (_restaurer_configs_modifies) — ce module n'appelle jamais sa fonction
 # d'écriture, réservée à nouveau_projet.py/supprimer_projet.py/app/projets.py.
 import etat_configs_legitimes
+# Droits 600 sur configs/*.conf / identite_locale.conf (issue #967, suite au
+# premier audit #113 de Diagnostique_Programme) : voir permissions_conf.py.
+import permissions_conf
 
 # ─── Emplacements fixes (relatifs au script, PAS au cwd du projet) ─────────────
 # Les journaux vivent à côté du watcher, quel que soit le projet piloté. Ils ne
@@ -8086,6 +8089,70 @@ def nettoyer_verrous_perimes() -> None:
         )
 
 
+def resserrer_permissions_configs(dossier_configs: Path = None,
+                                   fichier_identite_locale: Path = None) -> list[str]:
+    """Resserre à 600 les droits de configs/*.conf et identite_locale.conf
+    plus ouverts que ça, UNE FOIS au démarrage de new_issue.py (issue #967,
+    suite au premier audit de Bridge_Agent — #113 de Diagnostique_Programme)
+    — même principe que configs/secret_notifications.bin (#962) : ces
+    fichiers contiennent des réglages propres à la machine (dont les topics
+    de notification) et n'ont pas à être lisibles par les autres comptes du
+    poste. Un .conf déjà en 600 est laissé intact (aucun chmod inutile).
+
+    Opération au mieux (issue #967) : une erreur sur un fichier (permission
+    refusée, disparu entre le listage et le chmod) est journalisée en
+    avertissement et n'empêche jamais le démarrage ni le traitement des
+    fichiers suivants. Journalise une seule ligne de résumé (nombre de
+    fichiers resserrés) ; rien n'est journalisé si tout est déjà conforme.
+
+    `os.chmod` est sans effet réel sous Windows/NTFS (comme pour
+    configs/secret_notifications.bin) : cette fonction s'exécute donc sans
+    erreur ni effet sur CCW, sans garde `os.name` explicite — voir
+    permissions_conf.restreindre_a_600.
+
+    `dossier_configs`/`fichier_identite_locale` sont surchargeables (défaut :
+    DOSSIER_SCRIPT/configs et identite.FICHIER_IDENTITE_LOCALE) pour être
+    testés sur des dossiers temporaires, jamais sur les vrais fichiers."""
+    if dossier_configs is None:
+        dossier_configs = DOSSIER_SCRIPT / "configs"
+    if fichier_identite_locale is None:
+        fichier_identite_locale = identite.FICHIER_IDENTITE_LOCALE
+
+    cibles = []
+    if dossier_configs.is_dir():
+        cibles.extend(sorted(dossier_configs.glob("*.conf")))
+    if fichier_identite_locale.exists():
+        cibles.append(fichier_identite_locale)
+
+    resserres = []
+    for chemin in cibles:
+        try:
+            mode_actuel = chemin.stat().st_mode
+        except OSError as e:
+            log.warning(
+                f"Resserrement des droits à 600 au démarrage de new_issue.py "
+                f"(issue #967) : lecture des droits de {chemin.name} impossible : {e}"
+            )
+            continue
+        if not (mode_actuel & 0o077):
+            continue  # déjà sans accès groupe/autres — laissé intact
+        try:
+            chemin.chmod(0o600)
+            resserres.append(chemin.name)
+        except OSError as e:
+            log.warning(
+                f"Resserrement des droits à 600 au démarrage de new_issue.py "
+                f"(issue #967) : chmod de {chemin.name} impossible : {e}"
+            )
+
+    if resserres:
+        log.info(
+            f"Droits resserrés à 600 au démarrage de new_issue.py (issue #967) : "
+            f"{len(resserres)} fichier(s) ({', '.join(resserres)})."
+        )
+    return resserres
+
+
 def _empreinte_configs() -> dict[str, bytes]:
     """Instantané intégral de configs/*.conf (issue #318), pris juste avant un
     traitement en mode_write. Sert de base à `_restaurer_configs_modifies` pour
@@ -8143,7 +8210,13 @@ def _restaurer_configs_modifies(numero: int, empreinte_avant: tuple[dict[str, by
     comme un geste volontaire d'Alain fait PENDANT ce traitement (création/
     suppression de projet, enregistrement du .conf depuis l'onglet
     Configuration) n'est PAS annulé — seul un changement sans trace de ce
-    type, donc attribuable à l'issue elle-même, déclenche la restauration."""
+    type, donc attribuable à l'issue elle-même, déclenche la restauration.
+
+    Droits 600 réaffirmés après chaque restauration/recréation (issue #967,
+    permissions_conf.restreindre_a_600) : la comparaison ci-dessus ne porte
+    QUE sur le contenu (`read_bytes`), jamais sur les permissions — un simple
+    `chmod` du fichier par ailleurs inchangé n'est donc jamais pris pour une
+    modification à restaurer."""
     empreinte, instant_debut = empreinte_avant
     dossier = DOSSIER_SCRIPT / "configs"
     if not dossier.is_dir():
@@ -8192,6 +8265,7 @@ def _restaurer_configs_modifies(numero: int, empreinte_avant: tuple[dict[str, by
             )
             try:
                 chemin.write_bytes(contenu_avant)
+                permissions_conf.restreindre_a_600(chemin)
             except OSError as e:
                 log.error(f"  Restauration de configs/{chemin.name} impossible : {e}")
     for nom, contenu_avant in empreinte.items():
@@ -8210,7 +8284,9 @@ def _restaurer_configs_modifies(numero: int, empreinte_avant: tuple[dict[str, by
             f"restauration automatique."
         )
         try:
-            (dossier / nom).write_bytes(contenu_avant)
+            chemin_restaure = dossier / nom
+            chemin_restaure.write_bytes(contenu_avant)
+            permissions_conf.restreindre_a_600(chemin_restaure)
         except OSError as e:
             log.error(f"  Restauration de configs/{nom} impossible : {e}")
 

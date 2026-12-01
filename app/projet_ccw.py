@@ -64,6 +64,7 @@ sys.path.insert(0, str(DOSSIER_SCRIPT))
 
 import etat_configs_legitimes  # noqa: E402
 import identite  # noqa: E402
+from permissions_conf import ecrire_conf_600  # noqa: E402
 import regenerer_tableaux_projets  # noqa: E402
 
 # Cache local de la clé publique de bootstrap (voir décision en tête de
@@ -349,7 +350,9 @@ def _ecrire_rep_travail_ccw(nom: str, chemin_ccw: str) -> bool:
     if not trouve:
         nouvelles_lignes.append("")
         nouvelles_lignes.append(f"{cle_cible} = {chemin_ccw}")
-    chemin.write_text("\n".join(nouvelles_lignes) + "\n", encoding="utf-8")
+    # Droits 600 conservés après réécriture (issue #967) : voir
+    # permissions_conf.ecrire_conf_600.
+    ecrire_conf_600(chemin, "\n".join(nouvelles_lignes) + "\n")
     etat_configs_legitimes.enregistrer(chemin.name)
     return True
 
