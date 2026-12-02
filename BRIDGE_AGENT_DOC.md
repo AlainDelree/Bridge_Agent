@@ -82,14 +82,14 @@ et son propre journal de log (`logs/watcher-<nom>.log`).
 
 ### 3.1 Objectif et workflow
 
-Une issue générée par Claude Chat **ne se colle jamais dans le formulaire
-web** : la méthode normale consiste à déposer un fichier `.txt` dans
-**`~/Bridge_Agent/issues_inbox/`**. Un watcher dédié
+Une issue générée par Claude Chat est livrée sous la forme d'un fichier
+`.txt` déposé dans **`~/Bridge_Agent/issues_inbox/`** : c'est l'unique
+méthode de création dont dispose Claude Chat. Un watcher dédié
 (`scripts/watcher_issues_inbox.py`) le détecte au cycle de polling suivant,
-le valide, crée l'issue via `gh issue create` (mêmes labels/en-tête que le
-formulaire web) puis supprime le fichier. Un fichier rejeté (en-tête
-malformé, projet inconnu, titre déjà porté par une issue ouverte...) est
-déplacé dans `issues_inbox/rejected/`, jamais retraité automatiquement.
+le valide, crée l'issue via `gh issue create` puis supprime le fichier. Un
+fichier rejeté (en-tête malformé, projet inconnu, titre déjà porté par une
+issue ouverte...) est déplacé dans `issues_inbox/rejected/`, jamais
+retraité automatiquement.
 
 ### 3.2 Structure disque
 
@@ -160,8 +160,8 @@ Champs d'en-tête reconnus, tous optionnels sauf `PROJET` et `COMPLEXITE` :
 | `LABELS`    | Labels GitHub additionnels, séparés par des virgules                 |
 | `ATTENTE`   | Optionnel — condition en une phrase qui retarde la création de l'issue jusqu'à levée manuelle (§3.16) ; à poser par Claude Chat lui-même dès qu'une tâche est « à lancer après... ». |
 | `RELANCE`   | Optionnel — `#N` d'une issue `needs-human` déjà ouverte à corriger/relancer plutôt que d'en créer une nouvelle (voir §3.14). |
-| `REPO_CIBLE` | Chemin ABSOLU — **obligatoire** pour un projet à `PERIMETRE_DYNAMIQUE=true` (issue #125), **refusé** pour tout autre projet (issue #829). Réservé à ces projets : leur `REP_TRAVAIL` devient le `cwd` réel et le périmètre d'écriture de cette exécution, remplaçant celui du `.conf`. Si `REP_TRAVAIL` (où vit le code de l'outil) est DISJOINT de `REPO_CIBLE`, il reste quand même accessible en LECTURE et EXÉCUTION SEULEMENT, jamais en écriture (issue #833, détail §7). Supporté à la création (fichier déposé **et** formulaire web, qui affiche alors un champ obligatoire « Dépôt cible ») — pas seulement corrigeable par `RELANCE` (§3.14). |
-| `DOMAINES`  | Optionnel — noms de domaine séparés par des virgules, chacun candidat à `docs/contexte/<nom>.md` (détail §12.2). Validation TOLÉRANTE : un nom hors convention (minuscules/chiffres/`_`) est ignoré avec avertissement, jamais interprété comme un chemin, et ne rejette jamais l'issue. Absent/vide → comportement inchangé. Pas de champ dédié côté formulaire web (comme `LABELS`) : à écrire en texte libre dans le corps. Corrigeable par `RELANCE` (§3.14). |
+| `REPO_CIBLE` | Chemin ABSOLU — **obligatoire** pour un projet à `PERIMETRE_DYNAMIQUE=true` (issue #125), **refusé** pour tout autre projet (issue #829). Réservé à ces projets : leur `REP_TRAVAIL` devient le `cwd` réel et le périmètre d'écriture de cette exécution, remplaçant celui du `.conf`. Si `REP_TRAVAIL` (où vit le code de l'outil) est DISJOINT de `REPO_CIBLE`, il reste quand même accessible en LECTURE et EXÉCUTION SEULEMENT, jamais en écriture (issue #833, détail §7). Supporté à la création (fichier déposé) — pas seulement corrigeable par `RELANCE` (§3.14). |
+| `DOMAINES`  | Optionnel — noms de domaine séparés par des virgules, chacun candidat à `docs/contexte/<nom>.md` (détail §12.2). Validation TOLÉRANTE : un nom hors convention (minuscules/chiffres/`_`) est ignoré avec avertissement, jamais interprété comme un chemin, et ne rejette jamais l'issue. Absent/vide → comportement inchangé. Corrigeable par `RELANCE` (§3.14). |
 
 > ⚠️ **Choix du MODE quand la tâche exécute un script (issue #722).** Si la
 > « Tâche demandée » contient un mot déclencheur (**exécuter, lancer,
@@ -556,9 +556,9 @@ Format dans le corps :
 > des issues qu'il génère, avec le nom exact du projet cible
 > (`bridge_agent`, `alchess`, `ff_galerie`).
 
-> ℹ️ Le champ `| LABELS | … |` n'est **pas** lu par le watcher `issues_inbox` :
-> il est consommé par `new_issue.py` (formulaire web) pour ajouter des
-> labels supplémentaires à ceux posés d'office.
+> ℹ️ Le champ `| LABELS | … |` demande des labels GitHub additionnels, en
+> plus de ceux posés d'office — voir `construire_labels()` dans
+> `scripts/watcher_issues_inbox.py`.
 
 ---
 
@@ -913,16 +913,14 @@ page, bien plus bas.
   les contrats existants (noms de labels GitHub, drapeaux CLI, mots-clés Python).
 - **Issues** : produire titre + corps avec `#Titre:` en première ligne du corps.
   Claude Chat dépose ce contenu dans un fichier `.txt` sous `issues_inbox/`
-  (§3) — jamais en le présentant pour copier-coller manuel dans le formulaire
-  web `new_issue.py` (repli légitime, mais réservé à Alain). **Si aucun outil
+  (§3) : c'est l'unique méthode de création dont il dispose. **Si aucun outil
   fichier (`bash`, `create_file`, etc.) n'est disponible dans la conversation
-  en cours** — donc impossible de produire ce `.txt` — Claude Chat ne bascule
-  **jamais** silencieusement vers le formulaire web comme repli de sa propre
-  initiative, même en s'appuyant sur le statut de repli légitime de ce
-  formulaire pour se justifier : il le signale explicitement à Alain (« je
-  n'ai pas d'outil fichier dans cette conversation ») et lui demande comment
-  procéder (issue #685, suite à un cas constaté sur le projet Rummikub où
-  cette ambiguïté a conduit à présenter le texte en clair de bonne foi).
+  en cours** — donc impossible de produire ce `.txt` — Claude Chat ne cherche
+  **jamais** une autre voie de saisie de sa propre initiative : il le
+  signale explicitement à Alain (« je n'ai pas d'outil fichier dans cette
+  conversation ») et lui demande comment procéder (issue #685, suite à un cas
+  constaté sur le projet Rummikub où cette ambiguïté a conduit à présenter le
+  texte en clair de bonne foi).
 - **Mode par défaut** : lecture seule. N'armer `mode_write` que si la tâche
   demande explicitement une modification de fichier.
 - **Scripts PowerShell (`.ps1`) : BOM UTF-8 obligatoire dès la création.**
@@ -979,9 +977,7 @@ les petits changements (une ligne CSS, un label, une couleur).
 
 **Workflow :**
 1. Alain décrit l'idée à CC dans Claude Chat
-2. CC dépose un fichier `.txt` dans `issues_inbox/` (§3) — jamais de texte
-   présenté pour un copier-coller manuel dans le formulaire web (repli
-   réservé à Alain)
+2. CC dépose un fichier `.txt` dans `issues_inbox/` (§3)
 3. CCL exécute, committe, ne pousse pas
 4. Alain vérifie (`git show`) et pousse
 
@@ -1107,9 +1103,9 @@ create`, puis surveille sa fermeture avant de livrer sa réponse.
   pur (deux issues, deux invocations `claude`, TIMEOUT long, attente
   synchrone bloquante).
 - **⚠️ Contrepartie opérationnelle** : depuis les issues #709/#711, créer
-  une issue `for-windows` par le formulaire web ou par un fichier déposé
-  dans `issues_inbox/` démarre automatiquement en arrière-plan le service
-  dédié du projet — mais un échec (SSH par exemple) ne fait pas échouer la
+  une issue `for-windows` par un fichier déposé dans `issues_inbox/` démarre
+  automatiquement en arrière-plan le service dédié du projet — mais un
+  échec (SSH par exemple) ne fait pas échouer la
   création de l'issue et n'affiche aucun message ; de plus, une issue créée
   par `gh issue create` direct ne bénéficie pas de ce démarrage
   automatique. Vérifier dans l'onglet CCW (§16) que le service est bien
@@ -1162,8 +1158,7 @@ traitée comme un projet normal — worktree, parallélisme, `MAX_WRITE_
 PARALLELE` effectif — sinon directe, sans worktree ni parallélisme, issue
 #837, détail §7) ; `CREATION` (déclenche le
 bootstrap automatique d'un nouveau service CCW dédié de bout en bout —
-généré uniquement par le formulaire web, case « Projet CCW », jamais à
-produire à la main).
+jamais à produire soi-même dans un fichier déposé).
 
 **Build : copie locale avant partage.** Un build lancé directement sur le
 dossier réseau partagé peut produire des fichiers corrompus — copier
@@ -1252,11 +1247,9 @@ Détail complet et historique de l'audit :
 
 ## 18. Pièces jointes image dans les issues (issues #191, #248)
 
-Les images sont ajoutées par **Alain**, depuis l'onglet « Nouvelle issue »
-du formulaire web (upload PNG/JPEG/GIF, intégré automatiquement au corps
-via une URL `raw.githubusercontent.com`) — **Claude Chat n'en produit
-jamais** : il n'a pas la main sur cet upload et ne doit jamais prétendre le
-contraire dans une issue.
+Les images sont ajoutées par **Alain** lui-même, après la création de
+l'issue — **Claude Chat n'en produit jamais** : il n'a pas la main sur cet
+ajout et ne doit jamais prétendre le contraire dans une issue.
 
 ---
 
@@ -1278,8 +1271,8 @@ telle quelle.
 jamais : si l'issue d'origine n'avait pas de ligne `TIMEOUT`, la relance ne
 change rien — fermer l'issue et en déposer une nouvelle avec un `TIMEOUT`.
 `REPO_CIBLE` fait exception depuis l'issue #829 : il est désormais fourni
-dès la création (fichier déposé ou formulaire web, §3.3), `RELANCE` ne
-servant plus qu'à le CORRIGER après coup, comme avant.
+dès la création (fichier déposé, §3.3), `RELANCE` ne servant plus qu'à le
+CORRIGER après coup, comme avant.
 
 Voir §6 pour les champs `COMPLEXITE` et `RESEAU`, qui affinent cette
 calibration (constantes actuelles du code : `K_VARIABILITE` = 3, issue

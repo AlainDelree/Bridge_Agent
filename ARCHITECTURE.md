@@ -2348,4 +2348,42 @@ pour une modification à restaurer.
 
 ---
 
+## 21. Onglet « Nouvelle issue » — roue de secours personnelle d'Alain (issue #968)
+
+L'onglet « Nouvelle issue » (`data-onglet="creation"`, template
+`templates/fragments/onglet_creation.html`) reste dans l'interface, mais
+c'est une roue de secours strictement **personnelle à Alain** : Claude Chat
+n'y a pas accès, ne s'y réfère pas et ne raisonne jamais en fonction de lui
+(décision #968). Pour Claude Chat, la seule méthode de création d'une issue
+est le dépôt d'un fichier `.txt` dans `issues_inbox/` (`BRIDGE_AGENT_DOC.md`
+§3). Ce qui suit documente, pour CCL/CCW, le comportement propre à ce
+formulaire — déplacé ici depuis `BRIDGE_AGENT_DOC.md` pour ne rien perdre :
+
+- **`LABELS`** : consommé par `new_issue.py` (route de création) pour
+  ajouter des labels GitHub supplémentaires à ceux posés d'office — même
+  mécanisme (`construire_labels()`) que celui mis en miroir côté fichier
+  déposé dans `scripts/watcher_issues_inbox.py`.
+- **`REPO_CIBLE`** : le formulaire affiche, pour les projets à
+  `PERIMETRE_DYNAMIQUE=true` (issue #125), un champ obligatoire « Dépôt
+  cible » (issue #829).
+- **`DOMAINES`** : pas de champ dédié côté formulaire (à la différence de
+  `LABELS`) — à écrire en texte libre dans le corps de l'issue.
+- **`CREATION`** : n'est généré que par le formulaire, via la case
+  « Projet CCW » — déclenche le bootstrap automatique d'un nouveau service
+  CCW dédié de bout en bout (§16 de `BRIDGE_AGENT_DOC.md`).
+- **Pièces jointes image** (issues #191, #248) : Alain ajoute une image
+  depuis cet onglet (upload PNG/JPEG/GIF, intégré automatiquement au corps
+  via une URL `raw.githubusercontent.com`).
+- **Démarrage automatique du service `for-windows`** (issues #709/#711) :
+  créer une issue `for-windows` depuis ce formulaire démarre aussi
+  automatiquement en arrière-plan le service dédié du projet, au même titre
+  qu'un fichier déposé dans `issues_inbox/` (`BRIDGE_AGENT_DOC.md` §14).
+
+À ne pas confondre avec le formulaire « Nouveau projet » (`modale_nouveau_
+projet.html`), qui reste utilisé et documenté normalement dans
+`BRIDGE_AGENT_DOC.md` (§2, §8.3) — il ne concerne pas la création d'issue
+mais celle d'un projet.
+
+---
+
 *Document technique interne — voir `BRIDGE_AGENT_DOC.md` pour l'usage du bridge.*
