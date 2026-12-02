@@ -2444,8 +2444,12 @@ jamais sur une durée fixe.
 Diagnostic : la reproduction (voir rapport de clôture #970) a aussi révélé
 une course réelle, indépendante de ce test, entre `_reclamer_fichier()` et
 `recuperer_fichiers_en_cours_orphelins()` dans
-`scripts/watcher_issues_inbox.py` — non corrigée dans cette issue (hors
-périmètre), signalée à Alain.
+`scripts/watcher_issues_inbox.py` — corrigée par l'issue #972 (voir
+`tests/test_course_reclamation_orphelins_972.py`, reproduction par
+instrumentation de `Path.rename`, toujours sans durée fixe). Solution
+retenue : `_reclamer_fichier()` écrit désormais le marqueur de propriétaire
+AVANT le renommage vers en_cours/, pas après — le fichier n'est donc jamais
+visible dans en_cours/ sans marqueur lisible.
 
 ---
 

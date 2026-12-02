@@ -1858,16 +1858,30 @@ def _reclamer_fichier(cfg: ConfigInbox, chemin: Path) -> Path | None:
     prochain cycle — jamais d'écrasement, sur aucune des deux plateformes
     (`cible.exists()` vérifié explicitement, plutôt que de compter sur le
     comportement de `os.rename` qui diverge entre POSIX — écrase
-    silencieusement une cible existante — et Windows — lève une exception)."""
+    silencieusement une cible existante — et Windows — lève une exception).
+
+    Marqueur de propriétaire écrit AVANT le renommage (issue #972) : avec
+    l'ordre inverse (renommage puis marqueur), un second traitement appelant
+    `recuperer_fichiers_en_cours_orphelins` juste après le renommage pouvait
+    voir le fichier déjà dans en_cours/ mais son sidecar `.proprietaires/
+    *.pid` pas encore écrit — `_proprietaire_vivant` renvoie alors False
+    (sidecar absent traité comme propriétaire mort, voir sa docstring), et le
+    fichier était repris à tort comme orphelin pendant que cette instance le
+    traitait encore. En écrivant le marqueur avant que le fichier soit
+    seulement visible dans en_cours/ (renommage atomique), aucune fenêtre
+    n'existe plus où le fichier y est présent sans marqueur lisible. Un échec
+    du renommage après ce point (nom disparu entre-temps, erreur disque)
+    nettoie le marqueur écrit en pure perte avant de renoncer."""
     cfg.en_cours_dir.mkdir(parents=True, exist_ok=True)
     cible = cfg.en_cours_dir / chemin.name
     if cible.exists():
         return None
+    _ecrire_proprietaire(cfg, cible.name)
     try:
         chemin.rename(cible)
     except OSError:
+        _supprimer_proprietaire(cfg, cible.name)
         return None
-    _ecrire_proprietaire(cfg, cible.name)
     return cible
 
 
