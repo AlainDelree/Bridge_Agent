@@ -2384,6 +2384,23 @@ projet.html`), qui reste utilisé et documenté normalement dans
 `BRIDGE_AGENT_DOC.md` (§2, §8.3) — il ne concerne pas la création d'issue
 mais celle d'un projet.
 
+## 22. Tests concurrents : jamais de durée fixe pour provoquer ou éviter une course (issue #970)
+
+`tests/test_instance_unique_et_reclamation_881.py` élargissait la fenêtre
+de course entre deux threads avec un `time.sleep` fixe — instable sous
+charge (le thread retardé pouvait arriver après la fin de l'autre). Remplacé
+par une synchronisation par événements (le thread qui crée n'en ressort
+qu'une fois les autres threads concernés revenus de leur propre tentative),
+avec un délai de sécurité généreux pour ne jamais bloquer. Règle pour tout
+futur test concurrent de ce dépôt : synchroniser sur un événement constaté,
+jamais sur une durée fixe.
+
+Diagnostic : la reproduction (voir rapport de clôture #970) a aussi révélé
+une course réelle, indépendante de ce test, entre `_reclamer_fichier()` et
+`recuperer_fichiers_en_cours_orphelins()` dans
+`scripts/watcher_issues_inbox.py` — non corrigée dans cette issue (hors
+périmètre), signalée à Alain.
+
 ---
 
 *Document technique interne — voir `BRIDGE_AGENT_DOC.md` pour l'usage du bridge.*

@@ -69,7 +69,8 @@ def _isoler_watcher_issues_inbox():
     tests/test_champ_attente_713.py), y compris le registre en mémoire de
     l'anti-doublon et les chemins de verrou/PID."""
     noms = ("_creer_issue", "_issue_ouverte_meme_titre", "DOSSIER_SCRIPT",
-            "charger_config", "_pid_vivant", "CHEMIN_VERROU_INSTANCE", "CHEMIN_PID")
+            "charger_config", "_pid_vivant", "CHEMIN_VERROU_INSTANCE", "CHEMIN_PID",
+            "recuperer_fichiers_en_cours_orphelins")
     originaux = {nom: getattr(w, nom) for nom in noms}
     titres_originaux = {k: set(v) for k, v in w._titres_en_cours_creation.items()}
     watchers_original = watchers_mod.demarrer_watcher
@@ -106,18 +107,52 @@ def _deposer(chemin: Path, contenu: str) -> None:
     os.utime(chemin, (time.time() - 5, time.time() - 5))  # passe le seuil _fichier_pret (1s)
 
 
-def _neutraliser_creation_lente(delai_s: float = 0.0):
+def _neutraliser_creation_synchronisee():
     """`_creer_issue`/`_issue_ouverte_meme_titre` factices — aucun appel `gh`
-    réel. `delai_s` élargit délibérément la fenêtre de course entre deux
-    appels concurrents (`time.sleep` relâche le GIL, autorisant une vraie
-    interruption entre threads). Compteur partagé, protégé par un verrou
-    Python (pas le sujet du test, juste pour un comptage fiable)."""
+    réel — pour les deux scénarios à threads concurrents ci-dessous (issue
+    #881 : même fichier traité deux fois, et deux fichiers distincts de même
+    titre). Diagnostic de l'instabilité #970 : un délai fixe (`time.sleep`)
+    pour élargir la fenêtre de course entre les deux threads est fragile —
+    sous charge, le thread retardé peut arriver après que l'autre a déjà
+    terminé (et démarqué le registre), ce qui ferait échouer le test à tort.
+
+    Remplacé par une synchronisation par événements : le thread qui obtient
+    le droit de créer (entre dans la fausse `_creer_issue`) n'en ressort
+    qu'une fois TOUS les autres threads inscrits via `inscrire()` revenus de
+    leur propre `traiter_dossier` — preuve qu'ils ont bien tenté puis
+    renoncé — avec un délai de sécurité de 2 s pour ne jamais bloquer
+    indéfiniment si cette hypothèse ne se vérifiait pas (ce qui révélerait
+    alors un vrai double-marquage concurrent côté production, pas un
+    artefact de test).
+
+    Neutralise aussi `recuperer_fichiers_en_cours_orphelins` : mécanisme
+    orthogonal à ce que ces deux scénarios vérifient (il a ses propres tests
+    plus haut, §3) — lancé sans délai par deux threads, son parcours de
+    `en_cours/` peut tomber exactement entre le renommage et l'écriture du
+    sidecar de `_reclamer_fichier` et reprendre comme « orphelin » un
+    fichier que l'autre thread vient tout juste de réclamer. Confirmé par
+    instrumentation lors du diagnostic #970 (~0,7 % des exécutions, hors
+    charge comme sous charge) : défaut réel du code de production, hors
+    périmètre de cette issue — voir son rapport de clôture."""
     compteur = {"n": 0}
     verrou = threading.Lock()
+    termines: dict = {}
+
+    def inscrire(thread: threading.Thread) -> threading.Thread:
+        termines[thread] = threading.Event()
+        return thread
+
+    def marquer_termine() -> None:
+        """À appeler PAR le thread lui-même dès que son propre
+        `traiter_dossier` est revenu — signale aux autres (via `_creer`
+        ci-dessous) qu'il a bien tenté puis renoncé (ou créé)."""
+        termines[threading.current_thread()].set()
 
     def _creer(cfg_i, cfg_p, titre, labels, body):
-        if delai_s:
-            time.sleep(delai_s)
+        moi = threading.current_thread()
+        for t, evt in termines.items():
+            if t is not moi:
+                evt.wait(timeout=2.0)
         with verrou:
             compteur["n"] += 1
             n = compteur["n"]
@@ -125,8 +160,9 @@ def _neutraliser_creation_lente(delai_s: float = 0.0):
 
     w._creer_issue = _creer
     w._issue_ouverte_meme_titre = lambda cfg_p, titre: None
+    w.recuperer_fichiers_en_cours_orphelins = lambda cfg_p: 0
     watchers_mod.demarrer_watcher = lambda cfg_p, forcer=False: (False, 9999)
-    return compteur
+    return compteur, inscrire, marquer_termine
 
 
 # ─── 1. Verrou d'instance unique ───────────────────────────────────────────
@@ -243,12 +279,16 @@ def test_sidecar_absent_traite_comme_propriétaire_mort():
 def test_deux_traitements_concurrents_du_meme_fichier_une_seule_issue(_tmp_dir_factory):
     tmp = _tmp_dir_factory()
     cfg = _preparer_cfg(tmp)
-    compteur = _neutraliser_creation_lente(delai_s=0.1)
+    compteur, inscrire, marquer_termine = _neutraliser_creation_synchronisee()
 
     fichier = cfg.inbox_dir / "concurrent.txt"
     _deposer(fichier, "| PROJET | bridge_agent |\n\n#Titre: Tâche concurrente.\nCorps.\n")
 
-    threads = [threading.Thread(target=w.traiter_dossier, args=(cfg,)) for _ in range(2)]
+    def _cible():
+        w.traiter_dossier(cfg)
+        marquer_termine()
+
+    threads = [inscrire(threading.Thread(target=_cible)) for _ in range(2)]
     for t in threads:
         t.start()
     for t in threads:
@@ -276,13 +316,17 @@ def test_anti_doublon_meme_titre_deux_fichiers_concurrents_une_seule_creation(_t
     ultérieure la verrait."""
     tmp = _tmp_dir_factory()
     cfg = _preparer_cfg(tmp)
-    compteur = _neutraliser_creation_lente(delai_s=0.1)
+    compteur, inscrire, marquer_termine = _neutraliser_creation_synchronisee()
 
     titre_commun = "#Titre: Deux dépôts, même titre.\nCorps.\n"
     _deposer(cfg.inbox_dir / "a.txt", "| PROJET | bridge_agent |\n\n" + titre_commun)
     _deposer(cfg.inbox_dir / "b.txt", "| PROJET | bridge_agent |\n\n" + titre_commun)
 
-    threads = [threading.Thread(target=w.traiter_dossier, args=(cfg,)) for _ in range(2)]
+    def _cible():
+        w.traiter_dossier(cfg)
+        marquer_termine()
+
+    threads = [inscrire(threading.Thread(target=_cible)) for _ in range(2)]
     for t in threads:
         t.start()
     for t in threads:
