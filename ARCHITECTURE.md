@@ -2189,6 +2189,52 @@ pour une vraie erreur réseau disponible), la calibration du TIMEOUT (§12),
 les verrous (§11.1), l'interruption par issue (#949, §11.6) restent
 strictement inchangés. `configs/*.conf` n'a reçu aucune modification.
 
+### 17.7 Recherche filtrée par label GitHub peu fiable (issue #971)
+
+Le 02/12/2026, à deux reprises, `gh issue list --label <label> --state
+open` (l'appel qu'utilisait `lister_issues()` jusqu'ici) a renvoyé une
+liste incomplète ou vide alors que l'issue existait bien, ouverte, avec le
+bon label : fin d'après-midi, #968 invisible plus de vingt minutes (le
+watcher s'est éteint de lui-même, cru inactif) ; vers 20h30, #970
+(Bridge_Agent) et #513 (Scrabble) absentes de la liste filtrée, #513
+apparue puis disparue. Dans les deux cas, `gh issue list --state open`
+(SANS filtre de label) renvoyait bien toutes les issues ouvertes, avec leur
+label correct, et `gh issue view` fonctionnait — le défaut était
+spécifique à la recherche filtrée côté serveur GitHub, sans la moindre
+erreur signalée (distinct du §17.2 : ici l'appel RÉUSSIT, juste avec un
+contenu tronqué). La page d'état publique de GitHub affichait « All
+Systems Operational » pendant le second incident : elle ne détecte pas ce
+défaut, et n'est donc jamais consultée pour ça.
+
+`lister_issues()` ne filtre donc plus par `--label` côté GitHub : elle lit
+TOUTES les issues ouvertes (`gh issue list --state open --limit
+LIMITE_ISSUES_LISTE`, limite explicite à 500 pour ne jamais tronquer
+silencieusement — la CLI tronquerait sinon à 30), puis filtre sur
+`CFG.label` en Python. Les filtres existants (sécurité for-linux/for-windows
+#477, garde auteur #563, tri FIFO #134) restent inchangés, appliqués après
+ce filtrage. Le watcher se fie désormais à cette liste complète pour
+décider quoi traiter.
+
+En complément, un simple CONTRÔLE (`verifier_filtre_label_github`, appelé
+depuis `lister_issues()` à chaque cycle mais n'effectuant la requête de
+contrôle elle-même qu'au plus une fois toutes les
+`INTERVALLE_CONTROLE_FILTRE_LABEL_S` secondes, ~5 min — jamais à chaque
+cycle de 10s) reproduit l'ANCIENNE requête `--label` (`_lister_issues_
+filtre_label_brut`) et la compare à la liste complète filtrée sur
+`CFG.label` (`_comparer_listes_label`). Si une issue y figure mais est
+absente du résultat de l'ancienne requête : un seul `log.warning` («  La
+recherche filtrée de GitHub oublie des issues (ex. #970) : le watcher les
+voit quand même grâce à la liste complète. ») et une seule notification par
+les canaux existants (`notifier()`, opt-in `notif_pc`/`notif_gsm`/
+`notif_tous` de l'issue concernée) — jamais répétés tant que le défaut
+persiste (état `_defaut_filtre_label_actif`) ; une seule ligne `log.info`
+quand les deux listes redeviennent identiques. Ce contrôle ne modifie
+JAMAIS `issues` : toute erreur de la requête de contrôle elle-même (code de
+retour non nul, JSON illisible, exception) est ignorée en silence, sans
+jamais interrompre le cycle. La page d'état GitHub n'est volontairement
+jamais consultée par ce contrôle (voir ci-dessus, elle ne signale pas ce
+défaut).
+
 ## 18. Garde CSRF, liste d'hôtes acceptés et cookie de session (issue #961)
 
 Premier audit de Bridge_Agent (#113 de Diagnostique_Programme, règle

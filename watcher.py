@@ -2731,6 +2731,15 @@ def verifier_plafond_max_write_parallele() -> None:
     )
 
 
+# Limite explicite du nombre d'issues ouvertes lues par `gh issue list`
+# (issue #971) : sans `--limit`, la CLI tronque silencieusement à 30
+# résultats. Comme le filtre `--label` côté GitHub a été retiré ci-dessous
+# (voir lister_issues), cette limite s'applique désormais à TOUTES les
+# issues ouvertes du dépôt, tous labels confondus — largement au-dessus de
+# ce qu'un seul dépôt du bridge accumule en pratique.
+LIMITE_ISSUES_LISTE = 500
+
+
 def lister_issues():
     """Retourne la liste des issues (label du projet) ouvertes, ou None si
     l'appel `gh` lui-même a échoué (issue #952) — DISTINCT d'une liste VIDE
@@ -2741,13 +2750,23 @@ def lister_issues():
     manuelle supposée, à tort) et l'auto-extinction comptait la panne comme
     de l'inactivité — vécu le 24/11/2026 (coupure internet ~14:10-14:35) sur
     alchess et rummikub. Voir ARCHITECTURE.md pour le détail complet du
-    traitement de ce None par `main()`."""
+    traitement de ce None par `main()`.
+
+    Depuis l'issue #971, l'appel `gh` ci-dessous NE filtre PLUS par
+    `--label` côté GitHub : le 02/12/2026, cette recherche filtrée s'est
+    révélée parfois incomplète ou vide côté serveur, sans la moindre erreur
+    (issues #968, #970, #513), alors que la liste SANS filtre de label
+    renvoyait bien tout. On lit donc ICI toutes les issues ouvertes (tous
+    labels, limite explicite `LIMITE_ISSUES_LISTE`), et le filtre sur
+    `CFG.label` est fait juste en dessous, côté watcher, en Python — voir
+    ARCHITECTURE.md §17.7 pour le détail et le contrôle de comparaison
+    associé (`verifier_filtre_label_github`)."""
     try:
         res = subprocess.run(
             ["gh", "issue", "list",
              "--repo", CFG.depot,
-             "--label", CFG.label,
              "--state", "open",
+             "--limit", str(LIMITE_ISSUES_LISTE),
              "--json", "number,title,body,labels,createdAt,author"],
             capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=30
@@ -2756,12 +2775,25 @@ def lister_issues():
             log.error(f"Erreur gh issue list : {res.stderr.strip()}")
             return None
         issues = json.loads(res.stdout)
+        # Filtre sur le label du watcher (issue #971) : remplace le
+        # `--label CFG.label` retiré de l'appel `gh` ci-dessus — fait ici,
+        # côté Python, sur la liste COMPLÈTE (non filtrée par GitHub).
+        issues_label = [
+            i for i in issues
+            if any(l.get("name", "") == CFG.label for l in i.get("labels", []))
+        ]
+        # Contrôle de comparaison, best-effort et espacé (issue #971) : ne
+        # modifie jamais `issues_label` ni le comportement qui suit — voir
+        # verifier_filtre_label_github() pour le détail (silencieux en cas
+        # d'erreur, appelé au plus une fois toutes les ~5 minutes).
+        verifier_filtre_label_github(issues_label)
+        issues = issues_label
         # Garde-fou supplémentaire, en amont (issue #477) : ignore
         # silencieusement (pas de log, pas de tentative de traitement) toute
         # issue ne portant ni 'for-linux' ni 'for-windows'. Certains dépôts
         # (ex. FF_Galerie) génèrent leurs propres issues applicatives
         # (alertes, bugs détectés en production) qui ne sont pas destinées au
-        # bridge. Le filtre existant sur CFG.label (--label ci-dessus) reste
+        # bridge. Le filtre existant sur CFG.label (juste au-dessus) reste
         # inchangé — celui-ci est un filet de sécurité additionnel.
         issues = [
             i for i in issues
@@ -2798,6 +2830,120 @@ def lister_issues():
     except Exception as e:
         log.error(f"Exception lister_issues : {e}")
         return None
+
+
+# ─── Contrôle de la recherche filtrée par label GitHub (issue #971) ───────────
+# Incidents du 02/12/2026 : `gh issue list --label <label> --state open`
+# (l'ANCIENNE requête, retirée de lister_issues() ci-dessus) a renvoyé une
+# liste incomplète ou vide à deux reprises, sans la moindre erreur — alors
+# que `gh issue list --state open` (sans filtre de label) renvoyait bien
+# toutes les issues, avec leur label correct. lister_issues() se fie
+# désormais à cette seconde requête (voir plus haut) ; ce qui suit est un
+# simple CONTRÔLE qui reproduit l'ancienne requête à intervalle espacé pour
+# détecter et signaler le défaut, SANS jamais influencer ce que le watcher
+# traite. Voir ARCHITECTURE.md §17.7.
+
+# « De l'ordre de cinq minutes » (demande de l'issue #971) — jamais à chaque
+# cycle de 10s.
+INTERVALLE_CONTROLE_FILTRE_LABEL_S = 300
+
+# Instant (time.monotonic) du dernier contrôle effectué — 0.0 au chargement
+# du module : le tout premier cycle du watcher déclenche donc un contrôle
+# immédiat, puis au plus un toutes les INTERVALLE_CONTROLE_FILTRE_LABEL_S.
+_dernier_controle_filtre_label: float = 0.0
+# Vrai entre le cycle où le défaut a été détecté et celui où les deux listes
+# redeviennent identiques — gouverne le « une seule fois » de l'avertissement
+# et de la ligne de retour à la normale (jamais une par contrôle).
+_defaut_filtre_label_actif: bool = False
+
+
+def _lister_issues_filtre_label_brut() -> set[int] | None:
+    """Reproduit EXACTEMENT l'ancienne requête `gh issue list --label
+    CFG.label` (celle utilisée avant l'issue #971), uniquement pour la
+    comparer à la liste complète dans verifier_filtre_label_github()
+    ci-dessous — jamais pour décider quoi traiter. Retourne l'ensemble des
+    numéros d'issues renvoyés, ou None si cet appel de CONTRÔLE échoue (code
+    de retour non nul, JSON illisible, exception quelconque) : ce None est
+    ignoré en silence par l'appelant, conformément à la consigne de l'issue
+    #971 (« toute erreur de la requête de contrôle est ignorée »)."""
+    try:
+        res = subprocess.run(
+            ["gh", "issue", "list",
+             "--repo", CFG.depot,
+             "--label", CFG.label,
+             "--state", "open",
+             "--limit", str(LIMITE_ISSUES_LISTE),
+             "--json", "number"],
+            capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=30
+        )
+        if res.returncode != 0:
+            return None
+        return {i["number"] for i in json.loads(res.stdout)}
+    except Exception:
+        return None
+
+
+def _comparer_listes_label(issues_completes: list[dict]) -> None:
+    """Logique pure de comparaison (sans l'espacement dans le temps, géré par
+    verifier_filtre_label_github() ci-dessous) — séparée pour pouvoir être
+    testée directement et déterministement. `issues_completes` : les issues
+    déjà filtrées sur CFG.label depuis la liste COMPLÈTE (lister_issues,
+    avant le filet #477 et le garde-fou auteur #563 — purement une question
+    de recherche GitHub, indépendante de ces deux filtres)."""
+    global _defaut_filtre_label_actif
+    nombres_filtres = _lister_issues_filtre_label_brut()
+    if nombres_filtres is None:
+        # Requête de contrôle illisible/en échec : ignorée en silence,
+        # aucun impact sur l'état `_defaut_filtre_label_actif` (on ne sait
+        # rien de plus qu'avant ce contrôle).
+        return
+    manquantes = [i for i in issues_completes if i.get("number") not in nombres_filtres]
+    if manquantes:
+        if not _defaut_filtre_label_actif:
+            exemples = ", ".join(f"#{i.get('number')}" for i in manquantes[:3])
+            msg = (
+                f"La recherche filtrée de GitHub oublie des issues (ex. {exemples}) : "
+                f"le watcher les voit quand même grâce à la liste complète."
+            )
+            log.warning(f"⚠️  {msg} (issue #971)")
+            exemple = manquantes[0]
+            notifier(
+                [l.get("name", "") for l in exemple.get("labels", [])],
+                titre=f"⚠️ {CFG.nom} — recherche filtrée GitHub incomplète",
+                message=msg,
+                urgence_bureau="normal",
+                priorite_ntfy="default",
+            )
+        _defaut_filtre_label_actif = True
+    else:
+        if _defaut_filtre_label_actif:
+            log.info(
+                "✓ La recherche filtrée de GitHub (--label) est redevenue "
+                "cohérente avec la liste complète (issue #971)."
+            )
+        _defaut_filtre_label_actif = False
+
+
+def verifier_filtre_label_github(issues_completes: list[dict]) -> None:
+    """Contrôle best-effort du défaut constaté le 02/12/2026 (issue #971) :
+    appelé depuis lister_issues() à CHAQUE cycle, mais n'effectue la requête
+    de contrôle elle-même qu'au plus une fois toutes les
+    INTERVALLE_CONTROLE_FILTRE_LABEL_S secondes (~5 min). Enveloppe
+    supplémentaire de silence autour de _comparer_listes_label : une
+    exception ici ne doit JAMAIS interrompre le cycle appelant (même garantie
+    que verifier_accumulation_worktrees/verifier_plafond_max_write_parallele
+    ci-dessus, pour un même genre de contrôle non bloquant)."""
+    global _dernier_controle_filtre_label
+    try:
+        maintenant = time.monotonic()
+        if maintenant - _dernier_controle_filtre_label < INTERVALLE_CONTROLE_FILTRE_LABEL_S:
+            return
+        _dernier_controle_filtre_label = maintenant
+        _comparer_listes_label(issues_completes)
+    except Exception:
+        pass
+
 
 def issue_traitable(issue: dict) -> bool:
     """Vrai si l'issue déclenchera un vrai travail ce cycle : ni déjà 'done'
