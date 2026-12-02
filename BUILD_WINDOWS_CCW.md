@@ -27,15 +27,15 @@ il contient le modèle à utiliser en bas de page.
 
 - **Le service se démarre normalement tout seul.** Chaque projet a son
   propre service Windows dédié (nom du type `CCW-Watcher-<Projet>`),
-  éteint par défaut : depuis les issues #709/#711, créer une issue
-  `for-windows` par le formulaire web ou par un fichier déposé dans
-  `issues_inbox/` le démarre automatiquement en arrière-plan. Un échec
+  éteint par défaut : depuis les issues #709/#711, déposer dans
+  `issues_inbox/` un fichier d'issue `for-windows` le démarre
+  automatiquement en arrière-plan. Un échec
   (SSH par exemple) ne fait pas échouer la création de l'issue et
   n'affiche aucun message — si l'issue ne démarre pas, regarder l'onglet
   CCW. Deux cas ne bénéficient pas de ce démarrage automatique et exigent
   de démarrer le service à la main (`nssm start <service>` ou bouton
   **Démarrer** de l'onglet CCW) avant de déposer l'issue : une issue créée
-  par `gh issue create` direct, et `new_issue.py` lancé nativement sous
+  par `gh issue create` direct, et un fichier déposé depuis un poste
   Windows.
 - **Calculer le numéro de build.** Regarder sur GitHub où en est le
   projet : prendre le plus haut entre le `build` de `version.json` sur la
