@@ -1818,19 +1818,42 @@ def _chemin_proprietaire(cfg: ConfigInbox, nom_fichier: str) -> Path:
     return cfg.en_cours_dir / DOSSIER_PROPRIETAIRES / f"{nom_fichier}{SUFFIXE_PROPRIETAIRE}"
 
 
-def _ecrire_proprietaire(cfg: ConfigInbox, nom_fichier: str) -> None:
-    """Sidecar best-effort consignant le PID de l'instance qui vient de
-    réclamer `nom_fichier` — une panne d'écriture ne doit jamais faire
-    échouer la réclamation elle-même (déjà effective, le fichier est déjà
-    déplacé) : au pire, un sidecar absent est traité comme « propriétaire
+def _ecrire_proprietaire(cfg: ConfigInbox, nom_fichier: str) -> bool:
+    """Crée le sidecar de façon EXCLUSIVE (`O_CREAT | O_EXCL`, échoue si le
+    fichier existe déjà) — c'est CETTE création, pas le renommage qui suit
+    dans `_reclamer_fichier`, qui constitue la réclamation elle-même (issue
+    #974). Avant #974, deux traitements visant le MÊME `nom_fichier` au même
+    instant écrivaient tous les deux ce sidecar sans condition (le second
+    écrasait le premier) : celui qui perdait ensuite le renommage supprimait
+    alors ce marqueur partagé, qui pouvait être celui du gagnant — le
+    gagnant se retrouvait avec son fichier dans `en_cours/` mais sans
+    marqueur lisible, repris à tort comme orphelin. Avec la création
+    exclusive, au plus UN appel peut réussir pour un `nom_fichier` donné :
+    celui qui échoue (renvoie False) doit renoncer immédiatement, sans
+    toucher ni au fichier ni au marqueur de l'autre.
+
+    Une panne d'écriture SANS RAPPORT avec cette course (disque plein,
+    droits) ne doit toujours pas faire échouer la réclamation elle-même
+    (comportement hérité de #972) : renvoie True malgré tout dans ce cas, au
+    pire avec un sidecar absent ou tronqué — traité comme « propriétaire
     mort » par _proprietaire_vivant ci-dessous (reprise immédiate plutôt que
     blocage, cf. recuperer_fichiers_en_cours_orphelins)."""
+    chemin = _chemin_proprietaire(cfg, nom_fichier)
     try:
-        chemin = _chemin_proprietaire(cfg, nom_fichier)
         chemin.parent.mkdir(parents=True, exist_ok=True)
-        chemin.write_text(str(os.getpid()), encoding="utf-8")
+        fd = os.open(chemin, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        return False
+    except OSError as e:
+        log.warning(f"Sidecar de propriétaire non créé pour {nom_fichier} : {e}")
+        return True
+    try:
+        os.write(fd, str(os.getpid()).encode("utf-8"))
     except OSError as e:
         log.warning(f"Sidecar de propriétaire non écrit pour {nom_fichier} : {e}")
+    finally:
+        os.close(fd)
+    return True
 
 
 def _supprimer_proprietaire(cfg: ConfigInbox, nom_fichier: str) -> None:
@@ -1869,14 +1892,25 @@ def _reclamer_fichier(cfg: ConfigInbox, chemin: Path) -> Path | None:
     fichier était repris à tort comme orphelin pendant que cette instance le
     traitait encore. En écrivant le marqueur avant que le fichier soit
     seulement visible dans en_cours/ (renommage atomique), aucune fenêtre
-    n'existe plus où le fichier y est présent sans marqueur lisible. Un échec
-    du renommage après ce point (nom disparu entre-temps, erreur disque)
-    nettoie le marqueur écrit en pure perte avant de renoncer."""
+    n'existe plus où le fichier y est présent sans marqueur lisible.
+
+    Création du marqueur EXCLUSIVE (issue #974) : si deux traitements visent
+    le même `chemin.name` au même instant, un seul des deux appels à
+    `_ecrire_proprietaire` peut réussir — celui qui échoue renonce ICI,
+    avant même de toucher au fichier, plutôt que d'écrire un marqueur
+    partagé que l'autre pourrait ensuite supprimer par erreur (voir la
+    docstring de `_ecrire_proprietaire`). Un échec du renommage après la
+    création réussie du marqueur (nom disparu entre-temps, erreur disque)
+    retire UNIQUEMENT le marqueur que CET appel vient de créer avant de
+    renoncer — jamais celui d'un autre, puisque la création exclusive
+    garantit qu'aucun autre appel n'a pu réussir pour ce même nom tant que
+    celui-ci le détient."""
     cfg.en_cours_dir.mkdir(parents=True, exist_ok=True)
     cible = cfg.en_cours_dir / chemin.name
     if cible.exists():
         return None
-    _ecrire_proprietaire(cfg, cible.name)
+    if not _ecrire_proprietaire(cfg, cible.name):
+        return None  # un autre traitement a gagné la course sur ce nom — renoncer sans rien toucher
     try:
         chemin.rename(cible)
     except OSError:

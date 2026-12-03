@@ -2451,6 +2451,13 @@ retenue : `_reclamer_fichier()` écrit désormais le marqueur de propriétaire
 AVANT le renommage vers en_cours/, pas après — le fichier n'est donc jamais
 visible dans en_cours/ sans marqueur lisible.
 
+Cas résiduel, plus étroit (deux traitements visant le MÊME nom de fichier
+au même instant — marqueur partagé), **corrigé par l'issue #974** (voir
+`tests/test_reclamation_exclusive_marqueur_974.py`) : `_ecrire_proprietaire()`
+crée désormais ce marqueur de façon EXCLUSIVE (`O_CREAT | O_EXCL`) — c'est
+cette création, pas le renommage, qui constitue la réclamation ; celui qui
+la perd renonce sans toucher au fichier ni au marqueur de l'autre.
+
 ---
 
 *Document technique interne — voir `BRIDGE_AGENT_DOC.md` pour l'usage du bridge.*
