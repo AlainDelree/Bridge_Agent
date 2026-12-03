@@ -6196,6 +6196,83 @@ class InterruptionIssueDemandee(Exception):
 MARQUEUR_INTERRUPTION_DEMANDEE = "⛔ Interruption demandée pour cette issue (#949)"
 
 
+# ─── Revérification de l'état réel avant chaque (re)lancement (issue #973) ──
+# Incident #969 (02/12/2026, voir docs/contexte/interruption_issue.md) :
+# l'issue avait été fermée proprement depuis l'interface (needs-human posé,
+# fermeture GitHub, needs-human retiré) mais `lister_issues()` (recherche
+# GitHub, pas une lecture directe) était en retard ce jour-là — le watcher a
+# continué à voir #969 comme ouverte et sans needs-human, et l'a relancée à
+# plusieurs reprises. La lecture directe d'une issue par son numéro
+# (`gh issue view`), elle, est restée fiable pendant cet incident. Les deux
+# fonctions ci-dessous revérifient donc l'état réel juste avant de lancer ou
+# de relancer une tentative — jamais à chaque tour de la boucle principale.
+
+def _etat_reel_issue(numero: int) -> tuple[bool, list[str]] | None:
+    """Lecture DIRECTE de l'état réel d'une issue par son numéro (`gh issue
+    view`), jamais par une liste. Retourne `(fermee, labels)` si la lecture
+    réussit, ou None si elle échoue (commande `gh` en erreur, réponse
+    illisible) : dans ce cas, l'appelant doit garder le comportement actuel
+    et ne jamais bloquer le traitement sur un échec de cette lecture
+    (issue #973, point 2)."""
+    try:
+        res = subprocess.run(
+            ["gh", "issue", "view", str(numero),
+             "--repo", CFG.depot,
+             "--json", "state,labels"],
+            capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=30
+        )
+        if res.returncode != 0:
+            log.warning(
+                f"  Lecture directe de l'état de l'issue #{numero} impossible "
+                f"(code {res.returncode}) : {res.stderr.strip()} — contrôle "
+                f"ignoré pour cette tentative (issue #973)."
+            )
+            return None
+        data = json.loads(res.stdout or "{}")
+        labels = [l.get("name", "") for l in data.get("labels", [])]
+        return data.get("state") == "CLOSED", labels
+    except Exception as e:
+        log.warning(
+            f"  Lecture directe de l'état de l'issue #{numero} impossible : {e} "
+            f"— contrôle ignoré pour cette tentative (issue #973)."
+        )
+        return None
+
+
+def _raison_ignorer_avant_tentative(numero: int) -> str | None:
+    """Décide, juste avant de lancer ou de relancer une tentative sur
+    `numero`, si elle doit être ignorée d'après son état réel (issue #973) :
+    fermée, ou marquée `needs-human` (apparue entre deux tentatives — ex.
+    fermeture ou interruption décidée depuis l'interface pendant que ce
+    traitement tournait déjà). Retourne la raison (texte court, en
+    français) si c'est le cas, sinon None — y compris quand la lecture
+    directe elle-même a échoué, auquel cas on ne bloque jamais le
+    traitement (point 2 ci-dessus)."""
+    etat = _etat_reel_issue(numero)
+    if etat is None:
+        return None
+    fermee, labels = etat
+    if fermee:
+        return "issue fermée"
+    if LABEL_ECHEC in labels:
+        return "issue marquée needs-human"
+    return None
+
+
+def _gerer_issue_ignoree_lecture_directe(numero: int, raison: str) -> None:
+    """La lecture directe ci-dessus vient de montrer que cette issue ne doit
+    plus être (re)lancée (issue #973). Traitée comme un traitement
+    normalement terminé — verrou et dossier scratch libérés par le `finally`
+    déjà en place dans `_traiter_issue_synchrone`, place dans
+    `issues_en_cours` libérée ici — SANS poster le moindre commentaire ni
+    poser le moindre label sur GitHub : ce n'est pas ce watcher qui décide de
+    fermer ou de marquer l'issue, seulement d'arrêter de s'en occuper."""
+    log.info(f"  #{numero} ignorée : {raison} (lecture directe).")
+    _issues_en_cours_retirer(numero)
+    _issue_write_bloquee_retirer(numero)
+
+
 def _lire_flux_jusqu_a_fermeture(flux, resultat: list) -> None:
     """Lit `flux` (stdout ou stderr du `claude` lancé par `lancer_claude`) en
     continu jusqu'à sa fermeture, et place son contenu intégral dans
@@ -10866,6 +10943,17 @@ def _traiter_issue_synchrone(issue: dict, dry_run: bool, chemin_worktree: Path |
     # anticipé depuis le `try`.
     chemin_scratch = None
     try:
+        # Revérification de l'état réel AVANT la première tentative (issue
+        # #973, incident #969) : par lecture directe, jamais par la liste
+        # déjà utilisée (potentiellement en retard) pour obtenir `issue` et
+        # `labels` ci-dessus. Placée avant tout effet de bord GitHub
+        # (`_demarrer_traitement` poste l'ACK) : une issue déjà fermée ou
+        # marquée needs-human ne reçoit donc aucun commentaire.
+        raison_ignoree = _raison_ignorer_avant_tentative(numero)
+        if raison_ignoree is not None:
+            _gerer_issue_ignoree_lecture_directe(numero, raison_ignoree)
+            return
+
         chemin_scratch, statut_rep_travail_avant, ok = _preparer_lecture_active(numero, mode, dry_run, cwd_effectif)
         if not ok:
             return
@@ -11058,6 +11146,17 @@ def _traiter_issue_synchrone(issue: dict, dry_run: bool, chemin_worktree: Path |
                 return
 
             time.sleep(PAUSE_ENTRE_TENTATIVES)  # backoff entre tentatives
+
+            # Revérification de l'état réel AVANT chaque relance après un
+            # échec (issue #973, incident #969) : même lecture directe que
+            # ci-dessus, juste avant que la boucle ne reparte pour une
+            # nouvelle tentative — une fermeture ou un needs-human apparus
+            # PENDANT les tentatives précédentes (ex. depuis l'interface)
+            # empêchent désormais la tentative suivante.
+            raison_ignoree = _raison_ignorer_avant_tentative(numero)
+            if raison_ignoree is not None:
+                _gerer_issue_ignoree_lecture_directe(numero, raison_ignoree)
+                return
     finally:
         _nettoyer_apres_traitement(verrou, chemin_scratch, chemin_worktree, numero)
 

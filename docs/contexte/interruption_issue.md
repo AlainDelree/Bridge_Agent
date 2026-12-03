@@ -518,3 +518,30 @@ _traiter_issue_synchrone`) doit le confirmer, sinon `debut` est remis à
 Ne s'applique PAS aux issues **for-windows** (CCW, watcher délégué sur une
 autre machine) : `tache_en_cours` ne voit que les verrous LOCAUX, une absence
 n'y est jamais une preuve d'arrêt — seulement une absence de visibilité.
+
+## Revérification de l'état réel avant chaque (re)lancement (issue #973)
+
+Incident #969 (02/12/2026) : l'issue avait été fermée proprement depuis
+l'interface (needs-human posé, fermeture GitHub, needs-human retiré) mais
+`lister_issues()` — qui s'appuie sur la recherche GitHub, jamais une lecture
+directe — était ce jour-là en retard ; le watcher a continué à voir #969
+comme ouverte et sans needs-human, et l'a relancée à plusieurs reprises.
+
+`watcher._traiter_issue_synchrone` revérifie donc désormais l'état réel par
+lecture DIRECTE de l'issue (`watcher._etat_reel_issue`, `gh issue view
+--json state,labels` — jamais une liste) à deux moments seulement, juste
+avant d'appeler `claude` : avant la première tentative (avant
+`_demarrer_traitement`, donc avant l'ACK) et avant chaque relance après un
+échec (juste avant que la boucle de tentatives ne reparte, après le
+`time.sleep(PAUSE_ENTRE_TENTATIVES)`) — jamais à chaque cycle de 10s de la
+boucle principale, qui continue de s'appuyer sur `lister_issues()` seule.
+Fermée ou `needs-human` → `watcher._gerer_issue_ignoree_lecture_directe`
+journalise `#N ignorée : issue fermée (lecture directe).` (ou `... issue
+marquée needs-human (lecture directe).`), libère la place dans
+`issues_en_cours` et laisse le `finally` existant libérer verrou/scratch —
+SANS poster le moindre commentaire ni label sur GitHub. Un échec de cette
+lecture (commande `gh` en erreur, réponse illisible) garde le comportement
+antérieur : jamais de blocage. Les relances voulues (bouton « Relancer »,
+champ `RELANCE`, reprise après « Interrompre ») retirent déjà needs-human
+AVANT de relancer : la lecture directe qui suit le voit donc correctement
+retiré, même si la liste GitHub reste en retard.
