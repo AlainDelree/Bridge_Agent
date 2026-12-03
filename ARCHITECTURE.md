@@ -2235,6 +2235,15 @@ jamais interrompre le cycle. La page d'état GitHub n'est volontairement
 jamais consultée par ce contrôle (voir ci-dessus, elle ne signale pas ce
 défaut).
 
+Délai de grâce (issue #975) : une issue absente de l'ancienne requête mais
+créée depuis moins de `DELAI_GRACE_NOUVELLE_ISSUE_S` (3 min, `_issue_
+assez_ancienne`, d'après `createdAt`) n'est ni comptée ni citée — simple
+délai normal d'indexation de la recherche filtrée côté GitHub (quelques
+secondes à quelques dizaines de secondes), observé à presque chaque dépôt
+d'issue les 02 et 03/12/2026, et bien plus court que le vrai défaut visé
+ci-dessus (plus de vingt minutes). Une date de création absente ou
+illisible est traitée par prudence comme ancienne (jamais écartée).
+
 ## 18. Garde CSRF, liste d'hôtes acceptés et cookie de session (issue #961)
 
 Premier audit de Bridge_Agent (#113 de Diagnostique_Programme, règle

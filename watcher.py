@@ -51,7 +51,7 @@ except ImportError:
 from logging.handlers import RotatingFileHandler
 from dataclasses import dataclass, field
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timezone
 
 # Canaux de notification factorisés (issue #187) : partagés avec new_issue.py
 # via notifications.py, à la racine du projet. watcher.py tourne toujours avec
@@ -2847,6 +2847,18 @@ def lister_issues():
 # cycle de 10s.
 INTERVALLE_CONTROLE_FILTRE_LABEL_S = 300
 
+# Délai de grâce (issue #975) : une issue plus récente que ce délai est
+# ignorée par la comparaison ci-dessous, même si elle manque de la liste
+# filtrée. Cause observée les 02 et 03/12/2026 : la recherche filtrée de
+# GitHub met quelques secondes à quelques dizaines de secondes à indexer une
+# issue toute neuve (délai normal), ce qui déclenchait un avertissement et
+# une notification à presque chaque dépôt d'issue — trompeur, car le watcher
+# traite déjà correctement ces issues via la liste complète (seule l'alerte
+# était en cause). Le vrai défaut visé par #971 (incident GitHub du
+# 02/12/2026) durait plus de vingt minutes ; trois minutes laisse une large
+# marge sur le délai d'indexation sans masquer un défaut durable.
+DELAI_GRACE_NOUVELLE_ISSUE_S = 180
+
 # Instant (time.monotonic) du dernier contrôle effectué — 0.0 au chargement
 # du module : le tout premier cycle du watcher déclenche donc un contrôle
 # immédiat, puis au plus un toutes les INTERVALLE_CONTROLE_FILTRE_LABEL_S.
@@ -2884,13 +2896,38 @@ def _lister_issues_filtre_label_brut() -> set[int] | None:
         return None
 
 
+def _issue_assez_ancienne(issue: dict) -> bool:
+    """Vrai si `issue` a été créée il y a au moins DELAI_GRACE_NOUVELLE_ISSUE_S
+    secondes, d'après son `createdAt` (issue #975) — ou si cette date est
+    absente ou illisible : par prudence, une date manquante ne doit JAMAIS
+    masquer un vrai défaut, donc elle compte comme « ancienne » (jamais
+    écartée de la comparaison)."""
+    brut = issue.get("createdAt")
+    if not brut:
+        return True
+    try:
+        creation = datetime.fromisoformat(brut)
+    except (ValueError, TypeError):
+        return True
+    if creation.tzinfo is None:
+        creation = creation.replace(tzinfo=timezone.utc)
+    age_s = (datetime.now(timezone.utc) - creation).total_seconds()
+    return age_s >= DELAI_GRACE_NOUVELLE_ISSUE_S
+
+
 def _comparer_listes_label(issues_completes: list[dict]) -> None:
     """Logique pure de comparaison (sans l'espacement dans le temps, géré par
     verifier_filtre_label_github() ci-dessous) — séparée pour pouvoir être
     testée directement et déterministement. `issues_completes` : les issues
     déjà filtrées sur CFG.label depuis la liste COMPLÈTE (lister_issues,
     avant le filet #477 et le garde-fou auteur #563 — purement une question
-    de recherche GitHub, indépendante de ces deux filtres)."""
+    de recherche GitHub, indépendante de ces deux filtres).
+
+    Issue #975 : une issue absente de la liste filtrée mais créée depuis
+    moins de DELAI_GRACE_NOUVELLE_ISSUE_S secondes n'est ni comptée ni citée
+    — simple délai d'indexation normal de la recherche filtrée, pas un vrai
+    défaut. Elle continue malgré tout d'être vue et traitée normalement via
+    la liste complète (inchangé, en dehors de ce contrôle)."""
     global _defaut_filtre_label_actif
     nombres_filtres = _lister_issues_filtre_label_brut()
     if nombres_filtres is None:
@@ -2898,7 +2935,10 @@ def _comparer_listes_label(issues_completes: list[dict]) -> None:
         # aucun impact sur l'état `_defaut_filtre_label_actif` (on ne sait
         # rien de plus qu'avant ce contrôle).
         return
-    manquantes = [i for i in issues_completes if i.get("number") not in nombres_filtres]
+    manquantes = [
+        i for i in issues_completes
+        if i.get("number") not in nombres_filtres and _issue_assez_ancienne(i)
+    ]
     if manquantes:
         if not _defaut_filtre_label_actif:
             exemples = ", ".join(f"#{i.get('number')}" for i in manquantes[:3])
