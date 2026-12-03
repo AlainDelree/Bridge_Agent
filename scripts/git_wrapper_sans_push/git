@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Wrapper « git » — refus technique de `git push` (issue #981, SEC-026).
+#
+# Posé par watcher.py en tête du PATH transmis aux agents lancés en mode
+# écriture/lecture active (hors rôle « chef », voir watcher.py) : SEUL le
+# nom « git » est masqué, et seulement pour le process de l'agent et ses
+# descendants (PATH propre à ce lancement) — jamais pour le PATH d'Alain.
+# Toute sous-commande autre que `push` est transmise telle quelle au vrai
+# git, trouvé plus loin dans le PATH d'origine (jamais dans CE dossier,
+# pour éviter de se rappeler lui-même en boucle).
+#
+# Détection de la sous-commande : ignore les options globales qui
+# consomment une valeur séparée (-C, -c, --git-dir, --work-tree,
+# --namespace, --super-prefix, --exec-path), pour reconnaître `push`
+# même écrit en détourné (ex. `git -C <dossier> push`). Ne protège PAS
+# contre un agent qui chercherait délibérément à contourner ce refus
+# (chemin absolu vers le vrai git, alias git personnalisé...) — voir
+# docs/contexte/lancement_agent.md : cette protection vaut contre
+# l'erreur, pas contre une tentative de contournement.
+
+vrai_git=""
+ici=$(dirname "$(readlink -f "$0")")
+IFS=: read -ra dirs <<< "$PATH"
+for d in "${dirs[@]}"; do
+    [ "$d" = "$ici" ] && continue
+    if [ -x "$d/git" ]; then
+        vrai_git="$d/git"
+        break
+    fi
+done
+if [ -z "$vrai_git" ]; then
+    echo "git (wrapper SEC-026) : vrai binaire git introuvable dans le PATH." >&2
+    exit 127
+fi
+
+sous_commande=""
+skip_next=0
+for arg in "$@"; do
+    if [ "$skip_next" = 1 ]; then
+        skip_next=0
+        continue
+    fi
+    case "$arg" in
+        -C|-c|--git-dir|--work-tree|--namespace|--super-prefix|--exec-path)
+            skip_next=1
+            continue
+            ;;
+        --git-dir=*|--work-tree=*|--namespace=*|--super-prefix=*|--exec-path=*)
+            continue
+            ;;
+        -*)
+            continue
+            ;;
+        *)
+            sous_commande="$arg"
+            break
+            ;;
+    esac
+done
+
+if [ "$sous_commande" = "push" ]; then
+    echo "git push refusé : cet agent n'a pas accès à GitHub (issue #981, SEC-026)." >&2
+    echo "Committe en local seulement — Alain vérifie puis pousse lui-même." >&2
+    exit 1
+fi
+
+exec "$vrai_git" "$@"

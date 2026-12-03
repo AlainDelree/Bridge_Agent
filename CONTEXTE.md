@@ -60,3 +60,5 @@ Structure du code, modules `app/`, décisions : `ARCHITECTURE.md` §1-2.
 - `docs/contexte/interface_rafraichissement.md` — veille/réveil/copie du rapport.
 - `docs/contexte/interruption_issue.md` — à lire avant de toucher à
   l'interruption d'une issue.
+- `docs/contexte/lancement_agent.md` — à lire avant de toucher à
+  l'environnement/l'accès GitHub de l'agent lancé.

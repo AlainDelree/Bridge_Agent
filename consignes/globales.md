@@ -163,4 +163,4 @@
   fusion dans ton rapport, avec le hash du commit de fusion (issue #977).
 
 ## Ne pas créer d'issue GitHub de suivi
-Une issue GitHub portant le label `for-linux` ou `for-windows` est traitée automatiquement par un watcher, sans le label de mode que la tâche d'origine demandait. Ne crée donc aucune issue de suivi sur GitHub de ta propre initiative, même si la tâche parle d'« issues à ouvrir ensuite » : décris-les dans ton rapport. Seule exception : une issue `for-windows` que la tâche te demande expressément de créer.
+Une issue GitHub portant le label `for-linux` ou `for-windows` est traitée automatiquement par un watcher, sans le label de mode que la tâche d'origine demandait. Ne crée donc aucune issue de suivi sur GitHub de ta propre initiative, même si la tâche parle d'« issues à ouvrir ensuite » : décris-les dans ton rapport. **Depuis l'issue #981 (SEC-026), tu n'as plus techniquement accès à `gh` ni à GitHub** (sauf TYPE « chef ») : même une issue `for-windows` expressément demandée ne peut plus être créée par `gh issue create` — décris-la intégralement (titre + corps) dans ton rapport de clôture, à créer par Alain ou Claude Chat.

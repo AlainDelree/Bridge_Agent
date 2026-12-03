@@ -867,6 +867,77 @@ OUTILS_LECTURE_AUTORISES = [
 ]
 
 
+# ─── Environnement sans accès GitHub pour l'agent, en écriture/lecture
+# active (issue #981, SEC-026) ──────────────────────────────────────────────
+# Contexte complet : docs/contexte/lancement_agent.md. Résumé : l'agent
+# tournait jusqu'ici avec une copie INTÉGRALE de l'environnement du watcher
+# (os.environ), donc avec les mêmes identifiants GitHub personnels qu'Alain
+# (gh connecté par trousseau, aide d'identification git) — l'interdiction de
+# `git push` ne reposait que sur une consigne de prompt. Ce bloc rend
+# l'identification GitHub TECHNIQUEMENT indisponible pour l'agent (au lieu
+# de seulement interdite) en MODE_ECRITURE/MODE_LECTURE_ACTIVE, les deux
+# seuls modes qui désarment les permissions de Claude Code
+# (--dangerously-skip-permissions). MODE_LECTURE n'est jamais concerné :
+# son allowlist (--allowedTools, OUTILS_LECTURE_AUTORISES ci-dessus) a besoin
+# de l'identification GitHub normale pour `git fetch`/`git pull --ff-only` sur
+# un dépôt privé.
+#
+# Exception volontaire : le TYPE « chef » (consignes/type_chef.md, §14) garde
+# l'environnement normal — son fonctionnement dépend de `gh issue view` en
+# boucle pour attendre la fermeture des issues ouvrières qu'il crée
+# lui-même ; sans gh, ce rôle ne pourrait plus fonctionner du tout. Pattern
+# reconnu comme peu utilisé en pratique (issue #981), gardé tel quel plutôt
+# que supprimé — voir le garde-fou explicite dans lancer_claude.
+DOSSIER_GH_VIDE = DOSSIER_LOGS / "gh_vide"  # GH_CONFIG_DIR dédié, gitignoré (logs/), toujours vide en pratique.
+DOSSIER_GIT_WRAPPER_SANS_PUSH = Path(__file__).resolve().parent / "scripts" / "git_wrapper_sans_push"
+
+
+def _env_github_neutralise(env_base: dict) -> dict:
+    """Retourne une COPIE de `env_base` avec l'identification GitHub de la
+    machine rendue indisponible, sur les trois points constatés sur
+    l'installation d'Alain (issue #981) :
+      1. GH_TOKEN/GITHUB_TOKEN : retirés s'ils étaient présents (absents en
+         pratique sur cette machine — gh/git s'authentifient par trousseau —
+         mais une installation différente pourrait les exporter).
+      2. Configuration `gh` (~/.config/gh : hosts.yml + jeton de trousseau
+         référencé depuis ce fichier) : GH_CONFIG_DIR redirigé vers
+         DOSSIER_GH_VIDE, toujours vide → `gh`/`gh auth git-credential` se
+         comportent comme non authentifiés.
+      3. Aide d'identification git (credential.helper = store, et la
+         surcharge "https://github.com" -> `!gh auth git-credential` du
+         ~/.gitconfig d'Alain) : réinitialisée via GIT_CONFIG_COUNT/KEY/VALUE
+         (config "cmdline", appliquée après tous les fichiers — y compris
+         les surcharges par URL) SANS toucher au ~/.gitconfig réel, partagé
+         avec les push manuels d'Alain. Vérifié par essai direct (`git
+         credential fill` échoue avec ce réglage, réussit sans).
+    Ajoute aussi en tête de PATH le dossier du wrapper `git` qui refuse
+    `git push` (piste retenue pour le refus technique du push, voir
+    lancer_claude) — absent du PATH d'Alain, qui n'est jamais modifié."""
+    env = dict(env_base)
+    for cle in ("GH_TOKEN", "GITHUB_TOKEN"):
+        env.pop(cle, None)
+    try:
+        DOSSIER_GH_VIDE.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        log.warning(
+            f"Dossier {DOSSIER_GH_VIDE} incréable ({e}) — configuration `gh` "
+            f"NON neutralisée pour ce lancement (GH_CONFIG_DIR laissé tel quel)."
+        )
+    else:
+        env["GH_CONFIG_DIR"] = str(DOSSIER_GH_VIDE)
+    env["GIT_CONFIG_COUNT"] = "1"
+    env["GIT_CONFIG_KEY_0"] = "credential.helper"
+    env["GIT_CONFIG_VALUE_0"] = ""
+    if DOSSIER_GIT_WRAPPER_SANS_PUSH.is_dir():
+        env["PATH"] = f"{DOSSIER_GIT_WRAPPER_SANS_PUSH}{os.pathsep}{env.get('PATH', '')}"
+    else:
+        log.warning(
+            f"Wrapper {DOSSIER_GIT_WRAPPER_SANS_PUSH} introuvable — refus "
+            f"technique de `git push` NON appliqué pour ce lancement."
+        )
+    return env
+
+
 def _deduire_mode(labels: list[str]) -> str:
     """Déduit le MODE de traitement (issue #327) des labels GitHub d'une issue.
     Priorité : mode_write (écriture) > mode_scratch (lecture active) > lecture
@@ -6674,6 +6745,12 @@ fichier, n'exécute aucune commande modifiant l'état du système ou du dépôt.
     if consignes:
         bloc_consignes = f"\nCONSIGNES (injectées automatiquement) :\n---\n{consignes}\n---\n"
 
+    # TYPE de cette issue (issue #981, SEC-026) : calculé ici une fois, réutilisé
+    # plus bas pour la clause for-windows (instruction 3 du gabarit) ET, côté
+    # Popen, pour l'exception « chef » de l'environnement sans accès GitHub —
+    # voir _env_github_neutralise.
+    type_issue_lancement = deduire_type_issue(titre, body)
+
     if perimetre_effectif:
         clause_perimetre = (
             f"\nPÉRIMÈTRE STRICT — tu ne dois lire, modifier ou exécuter des commandes "
@@ -6864,6 +6941,23 @@ stable (plus de changement entre deux sondages) — n'y touche plus une fois
                 ligne_commits = f"Commits (dans {cwd_effectif}) : [hash backup] (backup) + [hash fix] (fix)"
         else:
             ligne_commits = f"Commits (dans {cwd_effectif}) : aucun (lecture seule)"
+        # Instruction 3 (issue #981, SEC-026) : `gh issue create` n'est plus
+        # possible pour l'agent, sauf TYPE « chef » (seule exception à
+        # l'environnement sans accès GitHub — voir _env_github_neutralise).
+        # Pour tous les autres, dire explicitement que gh est indisponible
+        # plutôt que de laisser une instruction qui échouerait en silence.
+        if type_issue_lancement == "chef":
+            instruction_3 = (
+                f'3. Si tu dois créer une issue for-windows, utilise : '
+                f'gh issue create --repo {CFG.depot} --label "bridge,for-windows" ...'
+            )
+        else:
+            instruction_3 = (
+                "3. Tu n'as plus accès à `gh` ni à GitHub depuis cet agent (issue "
+                "#981, SEC-026) : si une issue for-windows est nécessaire, décris-la "
+                "intégralement (titre + corps proposés) dans ton rapport de clôture — "
+                "elle devra être créée par Alain ou par Claude Chat, pas par toi."
+            )
         prompt = f"""Tu es l'agent Linux (CCL) du bridge inter-agents, projet « {CFG.nom} ».
 Traite la tâche suivante issue du GitHub Issue #{numero} :
 
@@ -6875,7 +6969,7 @@ BODY :
 Instructions :
 1. Lis attentivement la tâche demandée
 2. Effectue le travail demandé (dans les limites du mode ci-dessus)
-3. Si tu dois créer une issue for-windows, utilise : gh issue create --repo {CFG.depot} --label "bridge,for-windows" ...
+{instruction_3}
 {clause_sous_agents}{clause_bash}
 Réponds avec ce format exact, sans rien ajouter avant ni après — remplis
 "py_compile" avec le résultat réel (OK, ou le message d'échec) si tu as
@@ -6991,8 +7085,24 @@ Si la tâche échoue, remplace la toute première ligne par {MARQUEUR_VERDICT_EC
     # Absent pour "claude" : comportement inchangé (Popen hérite de
     # `os.environ` par défaut quand `env=` n'est pas fourni).
     env_agent = AGENTS_CONNUS[CFG.agent].get("env")
-    if env_agent:
-        kwargs_popen["env"] = {**os.environ, **env_agent}
+
+    # Environnement sans accès GitHub (issue #981, SEC-026) : agents Linux
+    # UNIQUEMENT (os.name == "nt" exclu — le wrapper `git` est un script bash,
+    # et le lancement d'agent Windows/CCW n'est pas dans le périmètre de cette
+    # issue), en MODE_ECRITURE/MODE_LECTURE_ACTIVE seulement, sauf TYPE
+    # « chef » (voir _env_github_neutralise et le commentaire à sa définition).
+    # `type_issue_lancement` déjà calculé plus haut (clause for-windows du
+    # gabarit de prompt) — réutilisé tel quel, pas recalculé.
+    nettoyer_github = (
+        os.name != "nt"
+        and mode in (MODE_ECRITURE, MODE_LECTURE_ACTIVE)
+        and type_issue_lancement != "chef"
+    )
+    if env_agent or nettoyer_github:
+        env_resultant = {**os.environ, **(env_agent or {})}
+        if nettoyer_github:
+            env_resultant = _env_github_neutralise(env_resultant)
+        kwargs_popen["env"] = env_resultant
 
     proc = None
     job_windows = None

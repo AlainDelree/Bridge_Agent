@@ -488,7 +488,13 @@ des commandes, faire des commits git. Garde-fous automatiques :
   que soit le message — ne compte pas comme personnalisée et laisse le
   watcher committer ; seule une commande réellement différente, ex.
   alchess, reste la consigne que CCL exécute lui-même)
-- **JAMAIS `git push`** — Alain pousse lui-même après vérification
+- **JAMAIS `git push`** — Alain pousse lui-même après vérification. Depuis
+  l'issue #981 (SEC-026), ce n'est plus seulement une consigne de prompt :
+  CCL n'a techniquement plus accès à GitHub (ni jeton, ni config `gh`, ni
+  aide d'identification git) et tout `git push` est refusé par un wrapper
+  posé en tête de PATH, en mode écriture comme en lecture active — détail
+  et limites (pas un bac à sable, exception du rôle « chef ») dans
+  `docs/contexte/lancement_agent.md`.
 - Aucune commande destructrice sans demande explicite
 - Périmètre strict : CCL ne travaille que dans le dossier configuré
 - Avertissement best-effort « Succès sans commit » (issues #764/#856) :
@@ -858,6 +864,46 @@ jamais un défaut codé en dur qui l'ignorerait — et le compte-rendu de
 création (étape « Dépôt GitHub ») indique explicitement « créé (public) »
 ou « créé (privé) ».
 
+### 8.4 Agent sans accès GitHub, refus technique du push (issue #981, SEC-026)
+
+Avant cette issue, l'interdiction de `git push` (§5) et le respect du
+périmètre ne reposaient que sur une consigne de prompt et sur
+`consignes/globales.md` : l'agent (lancé avec `--dangerously-skip-
+permissions`, sans la moindre demande de confirmation) recevait une copie
+INTÉGRALE de l'environnement du watcher, donc les mêmes identifiants
+GitHub personnels qu'Alain. Deux mesures techniques, agents **Linux**
+uniquement (CCL — CCW/Windows hors périmètre de cette issue, voir
+`docs/contexte/lancement_agent.md`), appliquées en `mode_write` et
+`mode_scratch` (les deux seuls modes qui désarment les permissions de
+Claude Code), **sauf pour le TYPE « chef »** (§14 — a besoin de `gh issue
+view` pour attendre la fermeture des issues qu'il crée, garde donc
+l'environnement normal) :
+
+1. **Environnement nettoyé** (`watcher._env_github_neutralise()`) :
+   GH_TOKEN/GITHUB_TOKEN retirés, `GH_CONFIG_DIR` redirigé vers un dossier
+   dédié toujours vide (neutralise la config `gh` ET le jeton de trousseau
+   qu'elle référence), aide d'identification git réinitialisée
+   (`GIT_CONFIG_COUNT`/`KEY`/`VALUE`, sans toucher au `~/.gitconfig` réel,
+   partagé avec les push manuels d'Alain).
+2. **Refus technique du push** : un wrapper `git` minimal
+   (`scripts/git_wrapper_sans_push/git`) est placé en tête du `PATH` transmis
+   à l'agent — il refuse toute invocation dont la sous-commande est `push`
+   (y compris détournée, ex. `git -C <dossier> push`) et délègue tout le
+   reste au vrai `git`, trouvé plus loin dans le PATH d'origine. N'affecte
+   QUE le PATH de ce lancement précis — jamais celui d'Alain, jamais les
+   crochets existants (le `pre-push` d'Alain n'est jamais atteint puisque le
+   wrapper bloque avant d'invoquer le vrai `git` ; le `post-commit` de
+   Relecture_Bridge continue de se déclencher normalement, `git commit`
+   n'étant pas concerné).
+
+**Limites assumées, pas un bac à sable** : ce nettoyage vaut contre
+l'erreur (un `git push` lancé par accident ou par une consigne mal suivie),
+pas contre un agent qui chercherait délibérément à le contourner (chemin
+absolu vers le vrai binaire `git`, alias git personnalisé, agent SSH
+laissé actif). L'agent garde par ailleurs un accès normal au réseau et au
+reste du système — seul GitHub lui est retiré. Détail complet, essai réel
+de lancement et résidus non traités : `docs/contexte/lancement_agent.md`.
+
 ---
 
 ## 9. Accès externe
@@ -1135,6 +1181,16 @@ fermeture des ouvriers avant de conclure) est injectée automatiquement dans
 le prompt via `consignes/globales.md` (§12.1) — rien à rappeler dans le
 corps de l'issue chef.
 
+**Exception explicite à l'environnement sans accès GitHub (issue #981,
+SEC-026, §8.4) :** ce pattern dépend entièrement de `gh issue create` (pour
+créer l'ouvrier) et `gh issue view` (pour surveiller sa fermeture) — le
+TYPE « chef » est donc la SEULE exception volontaire au nettoyage de
+l'environnement et au refus technique du push : une issue détectée comme
+`chef` (champ `TYPE` ou préfixe de titre, `deduire_type_issue` dans
+`watcher.py`) tourne avec l'environnement GitHub normal, inchangé. Pattern
+reconnu comme peu utilisé en pratique (hors certaines issues `for-windows`,
+à confirmer au cas par cas) mais gardé tel quel plutôt que supprimé.
+
 **Format des titres :**
 - **Chef** : titre préfixé par `Chef : ` (ex. `Chef : rebuild Scrabble avec
   nouveau dictionnaire`).
@@ -1355,7 +1411,16 @@ estimation que celle déjà affichée, sans dupliquer ce calcul.
 
 ---
 
-*Dernière mise à jour : 3 décembre 2026 — issue #978, documentation pour
+*Dernière mise à jour : 4 décembre 2026 — issue #981 (SEC-026), agent
+Linux lancé sans accès GitHub et refus technique du `git push` : §5 (mode
+écriture) et nouveau §8.4 décrivent ce qui est désormais appliqué
+techniquement (environnement nettoyé — jetons, config `gh`, aide
+d'identification git — et wrapper `git` qui refuse `push` en tête de PATH)
+plutôt que laissé à une consigne de prompt, l'exception volontaire du TYPE
+« chef » (§14, qui a besoin de `gh`), et la limite « pas un bac à sable ».
+Détail complet : `docs/contexte/lancement_agent.md`.*
+
+*Mise à jour précédente : 3 décembre 2026 — issue #978, documentation pour
 les Claude Chat des issues dépendantes et de l'interdiction de fusion pour
 CCL (posée par l'issue #977 dans `consignes/globales.md`) : nouveau
 paragraphe en §12.1 expliquant qu'une issue qui dépend d'une issue
