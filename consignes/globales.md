@@ -148,5 +148,19 @@
   fin de tâche, sinon arrêt + signalement. Citer outil utilisé/manquant
   et sa version dans le rapport.
 
+- **CCL ne fusionne jamais une autre branche ou un autre worktree d'issue
+  dans le sien** (ni fusion, ni rebase, ni reprise de commits d'une autre
+  branche) — y compris un worktree repris à la relance. Il committe
+  uniquement sur la branche de son propre worktree ; c'est Alain qui
+  fusionne dans `master`. **Si la tâche dépend d'un travail d'une autre
+  issue pas encore fusionné** (ou si un code attendu d'une issue
+  précédente est absent), ne cherche pas à le récupérer toi-même :
+  arrête-toi sur la partie dépendante, fais seulement ce qui est
+  réellement indépendant, et signale clairement le problème en tête de
+  ton rapport. **Exception** : si le corps de l'issue demande
+  explicitement une fusion en nommant la branche concernée, tu peux la
+  faire — une décision prise seul ne compte pas. Dans ce cas, signale la
+  fusion dans ton rapport, avec le hash du commit de fusion (issue #977).
+
 ## Ne pas créer d'issue GitHub de suivi
 Une issue GitHub portant le label `for-linux` ou `for-windows` est traitée automatiquement par un watcher, sans le label de mode que la tâche d'origine demandait. Ne crée donc aucune issue de suivi sur GitHub de ta propre initiative, même si la tâche parle d'« issues à ouvrir ensuite » : décris-les dans ton rapport. Seule exception : une issue `for-windows` que la tâche te demande expressément de créer.
