@@ -295,6 +295,10 @@ libre écrit par Claude Chat (ex. « après la fusion de l'étape C et l'arrêt
 de Rummikub »). Valeur vide ou champ absent → traitée tout de suite, comme
 d'habitude.
 
+Cas d'usage fréquent : une issue qui dépend d'une autre issue pas encore
+fusionnée — voir §12.1 pour la marche à suivre et les limites de CCL sur
+les fusions.
+
 Une valeur non vide détourne tout le bloc **avant** toute validation ou
 création (même famille que `RELANCE`, mais en amont) : le fichier est
 déplacé tel quel vers `issues_inbox/en_attente/`, aucune issue n'est créée.
@@ -1012,6 +1016,19 @@ consulte `consignes/globales.md` (rappels de sécurité, garde-fous) via :
 curl -sL "https://raw.githubusercontent.com/AlainDelree/Bridge_Agent/master/consignes/globales.md"
 ```
 
+**Issues qui dépendent d'une autre (issue #978).** CCL ne fusionne jamais
+une autre branche ou un autre worktree d'issue dans le sien — c'est Alain
+seul qui fusionne dans `master`. Si l'issue que tu rédiges dépend d'une
+issue précédente pas encore fusionnée, écris-le clairement dans son corps
+(de quelle issue elle dépend) et utilise le champ `ATTENTE` (§3.16) pour
+retarder sa création jusqu'à la fusion de la précédente, en le signalant à
+Alain. Si une telle issue est malgré tout lancée trop tôt, CCL s'arrête sur
+la partie dépendante, fait seulement l'indépendant et le signale en tête de
+son rapport : sois attentif à ce signalement en relisant le rapport.
+Exception : si tu veux réellement qu'il fusionne, demande-le explicitement
+dans le corps en nommant la branche — CCL signalera alors la fusion avec le
+hash du commit obtenu.
+
 ### 12.2 Fichiers de contexte : `CONTEXTE.md` et fichiers de domaine (issues #889, #890)
 
 Chaque projet a un `CONTEXTE.md` (chemin donné par `FICHIER_CONTEXTE` du
@@ -1338,7 +1355,17 @@ estimation que celle déjà affichée, sans dupliquer ce calcul.
 
 ---
 
-*Dernière mise à jour : 24 novembre 2026 — issue #952, résistance du
+*Dernière mise à jour : 3 décembre 2026 — issue #978, documentation pour
+les Claude Chat des issues dépendantes et de l'interdiction de fusion pour
+CCL (posée par l'issue #977 dans `consignes/globales.md`) : nouveau
+paragraphe en §12.1 expliquant qu'une issue qui dépend d'une issue
+précédente pas encore fusionnée doit le dire clairement et utiliser le
+champ `ATTENTE` (§3.16) pour retarder sa création, avec le repli de CCL
+(partie indépendante seule, signalée en tête de rapport) et l'exception
+d'une fusion explicitement demandée en nommant la branche ; renvoi d'une
+phrase ajouté en §3.16.*
+
+*Mise à jour précédente : 24 novembre 2026 — issue #952, résistance du
 watcher à une coupure réseau (coupure réelle du 24/11/2026, ~14:10-14:35,
 ayant laissé trois issues bancales sur trois projets). Trois effets
 visibles : (1) une coupure réseau ne fait plus déclarer une issue
