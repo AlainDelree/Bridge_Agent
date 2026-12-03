@@ -16,25 +16,14 @@ Référence complète : `BRIDGE_AGENT_DOC.md` (+ `ARCHITECTURE.md`).
   fichier `docs/contexte/<domaine>.md`, indexé ci-dessous.
 
 ## Architecture
+Structure du code, modules `app/`, décisions : `ARCHITECTURE.md` §1-2.
 - **`watcher.py`** — watcher générique unique (`--config configs/<nom>.conf`),
   partagé par tous les projets et les deux plateformes (un watcher + un log
-  par projet). En début de cycle : `git pull --ff-only` du clone de travail
-  (`REP_TRAVAIL`), sinon poursuit sur le code local sans rien écraser.
-- **`new_issue.py`** — point d'entrée mince de l'interface web Flask (port
-  5100), tourne en permanence sur le ThinkPad. `--externe` → tunnel
-  cloudflared (`app/tunnel.py`, configuré par l'utilisateur) + login.
-- **`app/`** — package Flask. `create_app()` (`__init__.py`) : état partagé
-  dans `app.config`, routes via `add_url_rule`. Modules : `auth`, `projets`
-  (`.conf`), `watchers`, `issues`, `journal`, `cycle_vie` (heartbeat/SSE),
-  `ccw` (pilotage Windows), `notifications_poller` (bip/notify-send/ntfy),
-  `tunnel`, `etat`, `vues`, `statique` (cache-busting).
-- **`templates/`** — `index.html` + `fragments/` (un par onglet/panneau/
-  modale, Jinja2). **`static/`** — `css/` par zone (cascade), `js/app.js`
-  (hérité, classique) + `js/socle/` (modules ES sans build, refonte
-  #625→#632 — détail : `ARCHITECTURE.md §6`).
+  par projet). Flux, verrou d'instance : `BRIDGE_AGENT_DOC.md` §1.
+- **`new_issue.py` + `app/`** — interface web Flask (port 5100), tourne en
+  permanence sur le ThinkPad. `--externe` → tunnel cloudflared + login.
 - **`configs/`** (gitignoré, un `.conf`/projet) ; **`provisioning/windows/`**
-  + **`systemd/`** (`watcher@.service`) pour le déploiement ; **`scripts/`**
-  (bip).
+  + **`systemd/`** pour le déploiement ; **`scripts/`** (bip).
 
 ## Conventions
 - **Français** pour tout ce qui est nommé librement (identifiants,
@@ -43,18 +32,18 @@ Référence complète : `BRIDGE_AGENT_DOC.md` (+ `ARCHITECTURE.md`).
 - **Mode par défaut : lecture seule.** N'armer l'écriture que si demandé
   explicitement. **CCL ne pousse JAMAIS** : il committe `backup + fix` en
   local, Alain vérifie puis pousse lui-même.
-- Issues : `#Titre:` en première ligne du corps.
 - **Scripts `.ps1` : BOM UTF-8 obligatoire** (octets `EF BB BF`) dès la
   création, sinon PowerShell 5.1 plante sur les accents.
 - **Tests** : passent dans une copie sans `.git` (crochet `pre-push` via
   `git archive`).
-- **Dépendances** : versions exactes épinglées (audit #113, #966) ; montée
-  volontaire et testée, jamais automatique.
+- **Dépendances** : versions exactes épinglées ; montée volontaire et
+  testée, jamais automatique.
 
 ## Index des fichiers de domaine
-Entrées pointant vers leur section :
 - `docs/contexte/mode_interactif.md` — à lire avant de toucher au mode
-  interactif (session tmux, surveillance non bloquante, issue #901).
+  interactif (session tmux, surveillance non bloquante).
+- `ARCHITECTURE.md §1` — à lire avant de toucher à la structure des
+  modules `app/`.
 - `ARCHITECTURE.md §6` — à lire avant de toucher au socle web
   (`static/js/socle/`).
 - `BRIDGE_AGENT_DOC.md §19` — à lire avant de toucher à la calibration du
