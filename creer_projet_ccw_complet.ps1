@@ -20,7 +20,7 @@
 param(
     [Parameter(Mandatory=$true)][string]$NomProjet,
     [Parameter(Mandatory=$true)][string]$Depot,
-    [string]$TopicNtfy = "hippocampe-ff-galerie-xyz123"
+    [string]$TopicNtfy
 )
 
 $ErrorActionPreference = "Stop"
@@ -82,7 +82,11 @@ if (-not (Test-Path $cheminConfComplet)) {
 }
 $contenuConfMaj = (Get-Content $cheminConfComplet -Raw) -replace '###TOPIC_NTFY_A_DEFINIR###', $TopicNtfy
 [System.IO.File]::WriteAllText($cheminConfComplet, $contenuConfMaj, (New-Object System.Text.UTF8Encoding($false)))
-Ok "TOPIC_NTFY defini a $TopicNtfy."
+if ($TopicNtfy) {
+    Ok "TOPIC_NTFY defini a $TopicNtfy."
+} else {
+    Ok "TOPIC_NTFY laisse vide -- notifications ntfy desactivees (comme #667)."
+}
 
 # --- Etape 3 : tokens + PATH correct (LA partie qui a pose probleme pour Scrabble) ---
 Write-Host ""
