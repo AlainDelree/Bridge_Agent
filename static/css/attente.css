@@ -42,13 +42,23 @@
 .attente-condition{margin-top:8px;padding:8px 10px;border-radius:6px;background:#fff3cd;
   border-left:4px solid #f0ad4e;color:#5a4a00;font-size:13px;line-height:1.4;
   word-break:break-word}
-.attente-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
-/* Boutons monter/descendre (issue #819, ordre manuel) — compacts, avant
-   Lancer/Supprimer dans le même groupe d'actions ; désactivés en bord de
-   liste (cf. decisionDeplacementAttente), même esprit que les boutons mini
-   du panneau latéral (.pl-btn-mini:disabled, resultats.css). */
-.attente-actions .deplacer{padding:6px 10px;line-height:1}
-.attente-actions .deplacer:disabled{opacity:.35;cursor:not-allowed}
+/* Rangée d'actions (issue #976) : deux groupes bien séparés plutôt que
+   quatre boutons côte à côte — .attente-deplacement (↑/↓) à GAUCHE,
+   .attente-actions-principales (Lancer/Supprimer) à DROITE, avec un espace
+   réel entre les deux (justify-content:space-between) pour qu'un clic visant
+   une flèche ne puisse jamais tomber sur « Lancer » (et inversement).
+   flex-wrap+gap : si la fenêtre est trop étroite pour les deux groupes sur
+   une seule ligne, ils passent sur deux lignes (gap aussi en inter-ligne)
+   plutôt que de se chevaucher ou de redevenir côte à côte. */
+.attente-actions{display:flex;justify-content:space-between;align-items:center;
+  flex-wrap:wrap;gap:8px;margin-top:10px}
+.attente-deplacement,.attente-actions-principales{display:flex;gap:8px}
+/* Boutons monter/descendre (issue #819, ordre manuel) — compacts, regroupés
+   à gauche (issue #976) ; désactivés en bord de liste (cf.
+   decisionDeplacementAttente), même esprit que les boutons mini du panneau
+   latéral (.pl-btn-mini:disabled, resultats.css). */
+.attente-deplacement .deplacer{padding:6px 10px;line-height:1}
+.attente-deplacement .deplacer:disabled{opacity:.35;cursor:not-allowed}
 /* Badge compteur sur l'onglet (issue #714) : visible seulement si > 0 (voir
    decisionBadgeAttente, static/js/attente.js), même gabarit que
    .pastille-notif (resultats.css) mais posé inline après le libellé plutôt

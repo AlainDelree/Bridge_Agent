@@ -190,6 +190,26 @@ export function texteACopierAttente(item) {
   return (titre && String(titre).trim()) ? titre : null;
 }
 
+// Markup de la rangée d'actions d'une ligne (issue #976) : les flèches ↑/↓
+// vivent dans leur PROPRE conteneur (.attente-deplacement), à gauche, séparé
+// de .attente-actions-principales (Lancer/Supprimer) à droite — Alain avait
+// peur de cliquer sur « Lancer » par erreur en voulant déplacer une issue, les
+// flèches n'ayant aucun rapport fonctionnel avec Lancer/Supprimer. La
+// séparation visuelle (espace réel entre les deux groupes) vient du CSS
+// (.attente-actions: justify-content:space-between, static/css/attente.css)
+// ; ordre d'affichage, comportement, libellés et infobulles inchangés.
+// Chaîne HTML pure, sans dépendance au DOM — testée sous Node.
+export function markupActionsAttente() {
+  return '<div class="attente-deplacement">'
+    + '<button class="deplacer" data-action="attente-monter" title="Monter">↑</button>'
+    + '<button class="deplacer" data-action="attente-descendre" title="Descendre">↓</button>'
+    + '</div>'
+    + '<div class="attente-actions-principales">'
+    + '<button class="primaire" data-action="attente-lancer">Lancer</button>'
+    + '<button class="danger" data-action="attente-supprimer">Supprimer</button>'
+    + '</div>';
+}
+
 // Fond neutre de la pastille nominative quand le projet est vide/inconnu
 // (issue #728) — signale l'absence d'identité de projet plutôt que de ne
 // rien afficher ; même gris que l'ancien repli de couleurProjet.
@@ -344,10 +364,7 @@ function construireLigneDOM(item, index, total) {
     + '</div>'
     + '<div class="attente-condition"></div>'
     + '<div class="attente-actions">'
-    + '<button class="deplacer" data-action="attente-monter" title="Monter">↑</button>'
-    + '<button class="deplacer" data-action="attente-descendre" title="Descendre">↓</button>'
-    + '<button class="primaire" data-action="attente-lancer">Lancer</button>'
-    + '<button class="danger" data-action="attente-supprimer">Supprimer</button>'
+    + markupActionsAttente()
     + '</div>';
   // Texte posé via textContent (jamais innerHTML) : titre/projet/condition
   // viennent du contenu d'un fichier déposé dans issues_inbox/, jamais fiable

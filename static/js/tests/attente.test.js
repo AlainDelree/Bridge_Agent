@@ -22,6 +22,7 @@ import {
   fautRechargerAttente,
   descriptionPastilleDureeAttente,
   PASTILLE_CLASSE_INFINI,
+  markupActionsAttente,
 } from '../attente.js';
 
 // ─── formaterDateAttente ────────────────────────────────────────────────────
@@ -327,4 +328,44 @@ test('PASTILLE_CLASSE_INFINI : classe de style distincte pour « infini », text
   const desc = descriptionPastilleDureeAttente({ critique: true, duree_typique_s: null });
   assert.equal(desc.infini, true);
   assert.notEqual(desc.classe, PASTILLE_CLASSE_INFINI);
+});
+
+// ─── markupActionsAttente (issue #976) ─────────────────────────────────────
+// Les flèches ↑/↓ doivent vivre dans leur propre conteneur, à gauche,
+// nettement avant Lancer/Supprimer — pour qu'un clic visant une flèche ne
+// puisse jamais tomber sur « Lancer ». Vérification structurelle sur la
+// chaîne HTML (ordre + conteneurs distincts), jamais un test visuel/pixel.
+
+test('markupActionsAttente : flèches regroupées dans .attente-deplacement, '
+   + 'avant Lancer/Supprimer qui restent dans .attente-actions-principales', () => {
+  const html = markupActionsAttente();
+  const iDeplacement = html.indexOf('attente-deplacement');
+  const iMonter = html.indexOf('attente-monter');
+  const iDescendre = html.indexOf('attente-descendre');
+  const iPrincipales = html.indexOf('attente-actions-principales');
+  const iLancer = html.indexOf('attente-lancer');
+  const iSupprimer = html.indexOf('attente-supprimer');
+  assert.ok([iDeplacement, iMonter, iDescendre, iPrincipales, iLancer, iSupprimer]
+    .every((i) => i >= 0), 'tous les éléments attendus doivent être présents');
+  assert.ok(iDeplacement < iMonter && iMonter < iDescendre && iDescendre < iPrincipales
+    && iPrincipales < iLancer && iLancer < iSupprimer,
+    'ordre attendu : conteneur flèches, monter, descendre, conteneur principal, lancer, supprimer');
+});
+
+test('markupActionsAttente : les deux groupes sont deux conteneurs distincts '
+   + '(pas seulement un ordre visuel dans un conteneur commun)', () => {
+  const html = markupActionsAttente();
+  assert.match(html, /<div class="attente-deplacement">.*<\/div>/s);
+  assert.match(html, /<div class="attente-actions-principales">.*<\/div>/s);
+  // Les boutons Lancer/Supprimer ne portent pas la classe du groupe flèches.
+  assert.ok(!/attente-deplacement"[^>]*data-action="attente-lancer"/.test(html));
+});
+
+test('markupActionsAttente : libellés, infobulles et data-action existants inchangés '
+   + '(issue #819/#714 — comportement non touché par le déplacement visuel)', () => {
+  const html = markupActionsAttente();
+  assert.match(html, /title="Monter">↑<\/button>/);
+  assert.match(html, /title="Descendre">↓<\/button>/);
+  assert.match(html, /data-action="attente-lancer">Lancer<\/button>/);
+  assert.match(html, /data-action="attente-supprimer">Supprimer<\/button>/);
 });
