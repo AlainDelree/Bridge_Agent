@@ -39,7 +39,7 @@ def _isoler_etat(tmp_path: Path, nom: str, rep_travail: Path):
     watcher.DOSSIER_VERROUS = tmp_path / "verrous"
     watcher.CFG = watcher.Config(
         nom=nom, depot="AlainDelree/depot-inexistant-test946",
-        rep_travail=rep_travail, topic_ntfy=nom,
+        rep_travail=rep_travail,
     )
     return anciens
 

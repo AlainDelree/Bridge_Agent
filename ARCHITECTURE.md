@@ -2123,7 +2123,7 @@ PENDANT la panne, `issues_en_cours` reparti à vide).
 Limite connue, assumée : la republication différée d'un commentaire de
 résultat ferme l'issue mais ne met PAS à jour l'historique des durées ni la
 calibration TIMEOUT (§12/BRIDGE_AGENT_DOC.md §19), et n'émet pas la
-notification de succès (bip/notify-send/ntfy) — seule la notification
+notification de succès (bip/notify-send) — seule la notification
 d'échec initiale a été émise à l'utilisateur. Un succès republié après une
 panne reste donc visible sur GitHub (commentaire + fermeture) mais invisible
 des statistiques de calibration.
@@ -2225,8 +2225,8 @@ filtre_label_brut`) et la compare à la liste complète filtrée sur
 absente du résultat de l'ancienne requête : un seul `log.warning` («  La
 recherche filtrée de GitHub oublie des issues (ex. #970) : le watcher les
 voit quand même grâce à la liste complète. ») et une seule notification par
-les canaux existants (`notifier()`, opt-in `notif_pc`/`notif_gsm`/
-`notif_tous` de l'issue concernée) — jamais répétés tant que le défaut
+les canaux existants (`notifier()`, opt-in `notif_pc` de l'issue
+concernée) — jamais répétés tant que le défaut
 persiste (état `_defaut_filtre_label_actif`) ; une seule ligne `log.info`
 quand les deux listes redeviennent identiques. Ce contrôle ne modifie
 JAMAIS `issues` : toute erreur de la requête de contrôle elle-même (code de

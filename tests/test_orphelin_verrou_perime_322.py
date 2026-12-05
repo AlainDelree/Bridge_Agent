@@ -78,7 +78,7 @@ def _preparer_contexte(tmp_path: Path, nom: str):
     watcher.DOSSIER_VERROUS = dossier_verrous_tmp
     watcher.CFG = watcher.Config(
         nom=nom, depot="AlainDelree/Bridge_Agent",
-        rep_travail=tmp_path, topic_ntfy=nom,
+        rep_travail=tmp_path,
     )
     return ancien_dossier_verrous, dossier_verrous_tmp
 

@@ -139,7 +139,7 @@ au quotidien.
    profiter de la parallélisation — le watcher gère seul la décision
    (premier slot direct vs worktree) selon `MAX_WRITE_PARALLELE` et les
    tâches déjà en cours.
-2. **Après notification** (bip/notify-send/ntfy, §17 du DOC) qu'une ou
+2. **Après notification** (bip/notify-send, §17 du DOC) qu'une ou
    plusieurs issues sont closes, lancer `git worktree list` dans
    `REP_TRAVAIL` pour voir quels worktrees sont prêts à être relus et
    mergés (chemin + branche de chaque tâche encore en attente de
@@ -275,7 +275,7 @@ touchés par l'issue fusionnée :
   `REP_TRAVAIL`) et émet un `log.warning` (chemin + branche de chacun) dès
   que ce nombre dépasse `SEUIL_ALERTE_WORKTREES` (clé `.conf`, entier,
   défaut **3**) — visible dans l'onglet Journal watcher de l'interface.
-  Simple signal dans le log, pas de notification ntfy/bureau ; le
+  Simple signal dans le log, pas de notification bureau ; le
   nettoyage (§3, étape 5) reste entièrement manuel.
 - **`mode_lecture` / `mode_scratch` non parallélisés.** Le mécanisme ne
   couvre que `mode_write` — les issues en lecture seule ou en lecture
@@ -317,7 +317,8 @@ strictement en lecture) :
 
 Mise à jour **à la demande** (clic), jamais par sondage permanent — cohérent
 avec la préférence d'Alain pour ce qui est lisible directement dans
-l'interface plutôt que par notification (ntfy jugé peu fiable).
+l'interface plutôt que par une notification push (canal ntfy, jugé peu
+fiable, retiré depuis, issue #993).
 
 **Worktree retrouvé par le même mécanisme que RELANCE.** Le chemin est
 identifié exactement comme le fait la reprise de worktree sur RELANCE

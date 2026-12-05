@@ -49,7 +49,7 @@ def _iso(delta_s: float) -> str:
 
 
 def _cfg(nom="demo", depot="AlainDelree/Demo"):
-    return SimpleNamespace(nom=nom, depot=depot, url_ntfy="https://ntfy.sh/demo",
+    return SimpleNamespace(nom=nom, depot=depot,
                             script_bip=Path("/inexistant/traitement_fin.py"),
                             tonalite_bip=0)
 
@@ -154,7 +154,7 @@ def scenario_balayage_initial_tous_projets():
 
 def scenario_transition_done_retire_et_notifie():
     """Une issue surveillée qui se ferme avec `done` (et le label de portée
-    par défaut, `for-windows`) est notifiée (bip/bulle/ntfy + SSE fin_issue)
+    par défaut, `for-windows`) est notifiée (bip/bulle + SSE fin_issue)
     puis RETIRÉE de la liste — hors amorçage."""
     _reinitialiser()
     cfg = _cfg()
@@ -183,7 +183,7 @@ def scenario_transition_hors_scope_bip_mais_sse_quand_meme():
     """Cœur du fix #693 : une issue `for-linux` est surveillée (SCOPE par
     défaut = for-windows n'exclut plus la SURVEILLANCE) et sa transition
     `done` déclenche bien le SSE fin_issue (rafraîchissement automatique de
-    l'onglet Résultats), mais AUCUN bip/bulle/ntfy — anti-doublon avec le
+    l'onglet Résultats), mais AUCUN bip/bulle — anti-doublon avec le
     watcher local (_bip_dans_la_portee), qui reste limité à `for-windows` par
     défaut."""
     _reinitialiser()

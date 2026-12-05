@@ -186,7 +186,7 @@ exit 0
         watcher.FICHIER_ETAT_AMBIANCE = watcher.DOSSIER_LOGS / "etat_ambiance.json"
         watcher.CFG = watcher.Config(
             nom="test327c", depot="AlainDelree/depot-inexistant-test327",
-            rep_travail=rep_travail, topic_ntfy="test327c",
+            rep_travail=rep_travail,
             max_essais=1, timeout_claude=15, notifier_local=False,
         )
         watcher.issues_en_cours.discard(9327)
@@ -276,7 +276,7 @@ exit 0
         watcher.ajouter_label = _capturer_ajouter_label
         watcher.CFG = watcher.Config(
             nom="test327d", depot="AlainDelree/depot-inexistant-test327",
-            rep_travail=rep_travail, topic_ntfy="test327d",
+            rep_travail=rep_travail,
             max_essais=3, timeout_claude=15, notifier_local=False,
         )
         watcher.issues_en_cours.discard(9328)

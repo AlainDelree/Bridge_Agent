@@ -294,7 +294,7 @@ def scenario_projet_fixe_inchange():
         ancien_cfg = watcher.CFG
         watcher.CFG = watcher.Config(
             nom="test837fixe", depot="AlainDelree/x", rep_travail=rep_travail,
-            perimetre="perimetre-conf", topic_ntfy="",
+            perimetre="perimetre-conf",
         )
         try:
             # Sans worktree, sans REPO_CIBLE (cas historique de base).
@@ -338,7 +338,7 @@ def scenario_dispatch_identique_max4_worktree_et_fil():
         with _bin_et_env(tmp_path, test_dir):
             with _contexte_watcher_isole(
                 tmp_path, nom="test837d1", depot="AlainDelree/depot-inexistant-test837",
-                rep_travail=rep_travail, topic_ntfy="test837d1",
+                rep_travail=rep_travail,
                 max_essais=1, timeout_claude=15, notifier_local=False,
                 max_write_parallele=4, perimetre_dynamique=True,
             ):
@@ -383,7 +383,7 @@ def scenario_dispatch_identique_max1_chemin_direct():
         with _bin_et_env(tmp_path, test_dir):
             with _contexte_watcher_isole(
                 tmp_path, nom="test837d2", depot="AlainDelree/depot-inexistant-test837",
-                rep_travail=rep_travail, topic_ntfy="test837d2",
+                rep_travail=rep_travail,
                 max_essais=1, timeout_claude=15, notifier_local=False,
                 max_write_parallele=1, perimetre_dynamique=True,
             ):
@@ -425,7 +425,7 @@ def scenario_dispatch_identique_places_pleines_differee():
         with _bin_et_env(tmp_path, test_dir):
             with _contexte_watcher_isole(
                 tmp_path, nom="test837d3", depot="AlainDelree/depot-inexistant-test837",
-                rep_travail=rep_travail, topic_ntfy="test837d3",
+                rep_travail=rep_travail,
                 max_essais=1, timeout_claude=15, notifier_local=False,
                 max_write_parallele=1, perimetre_dynamique=True,
             ):
@@ -470,7 +470,7 @@ def scenario_dispatch_different_chemin_direct_aucune_place():
         with _bin_et_env(tmp_path, test_dir):
             with _contexte_watcher_isole(
                 tmp_path, nom="test837d4", depot="AlainDelree/depot-inexistant-test837",
-                rep_travail=outil, topic_ntfy="test837d4",
+                rep_travail=outil,
                 max_essais=1, timeout_claude=15, notifier_local=False,
                 max_write_parallele=1, perimetre_dynamique=True,
             ):
@@ -500,7 +500,7 @@ def scenario_lecture_identique_contexte_comme_projet_normal():
         ancien_cfg = watcher.CFG
         watcher.CFG = watcher.Config(
             nom="test837lec", depot="AlainDelree/x", rep_travail=rep_travail,
-            perimetre="perimetre-conf", topic_ntfy="", perimetre_dynamique=True,
+            perimetre="perimetre-conf", perimetre_dynamique=True,
         )
         try:
             ctx = watcher._resoudre_contexte_execution(

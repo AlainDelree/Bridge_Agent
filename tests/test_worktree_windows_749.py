@@ -135,7 +135,7 @@ def scenario_windows_dossier_dedie_derive_de_rep_travail():
         ancien_home = Path.home
         watcher.CFG = watcher.Config(
             nom="scrabble", depot="AlainDelree/x",
-            rep_travail=rep_travail, topic_ntfy="x",
+            rep_travail=rep_travail,
         )
         Path.home = classmethod(lambda cls: piege_home)
         try:
@@ -167,7 +167,7 @@ def scenario_windows_repli_si_dossier_dedie_inaccessible():
         ancien_cfg = watcher.CFG
         watcher.CFG = watcher.Config(
             nom="scrabble749b", depot="AlainDelree/x",
-            rep_travail=rep_travail, topic_ntfy="x",
+            rep_travail=rep_travail,
         )
         try:
             with _os_name_force("nt"):
@@ -195,7 +195,7 @@ def scenario_windows_suffixes_inchanges():
         ancien_cfg = watcher.CFG
         watcher.CFG = watcher.Config(
             nom="scrabble749c", depot="AlainDelree/x",
-            rep_travail=rep_travail, topic_ntfy="x",
+            rep_travail=rep_travail,
         )
         try:
             with _os_name_force("nt"):
@@ -231,7 +231,7 @@ def scenario_linux_inchange_avec_meme_config():
         watcher.DOSSIER_WORKTREES_DEDIE = dossier_dedie_linux
         watcher.CFG = watcher.Config(
             nom="scrabble749d", depot="AlainDelree/x",
-            rep_travail=rep_travail, topic_ntfy="x",
+            rep_travail=rep_travail,
         )
         try:
             chemin = watcher._chemin_worktree(7493)
@@ -273,7 +273,7 @@ def scenario_worktree_herite_toujours_trouve_par_relance_sous_ccw():
         ancien_cfg = watcher.CFG
         watcher.CFG = watcher.Config(
             nom="scrabble749e", depot="AlainDelree/x",
-            rep_travail=rep_travail, topic_ntfy="x",
+            rep_travail=rep_travail,
         )
         try:
             numero = 7494

@@ -258,7 +258,7 @@ exit 0
 def _config_isolee(rep_travail: Path, nom: str) -> watcher.Config:
     return watcher.Config(
         nom=nom, depot="AlainDelree/x",
-        rep_travail=rep_travail, topic_ntfy=nom,
+        rep_travail=rep_travail,
     )
 
 

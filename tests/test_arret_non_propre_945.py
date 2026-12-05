@@ -64,7 +64,6 @@ def _config_minimal(tmp: Path) -> "watcher.Config":
         nom="test_945",
         depot="exemple/depot-test",
         rep_travail=tmp,
-        topic_ntfy="test-topic",
     )
 
 
@@ -145,7 +144,7 @@ def test_gestionnaire_signal_arret_journalise_nettoie_et_sort():
         pid_file = dossier / "watcher-test_945_sig.pid"
         pid_file.write_text(str(watcher.os.getpid()))
         cfg = watcher.Config(nom="test_945_sig", depot="exemple/depot-test",
-                              rep_travail=dossier, topic_ntfy="t")
+                              rep_travail=dossier)
         with mock.patch.object(watcher, "DOSSIER_LOGS", dossier), \
              mock.patch.object(watcher, "CFG", cfg), \
              mock.patch.object(watcher.log, "info") as m_info:

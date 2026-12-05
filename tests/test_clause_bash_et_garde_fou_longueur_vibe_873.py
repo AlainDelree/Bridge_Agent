@@ -88,7 +88,7 @@ exit 0
             ancien_cfg = watcher.CFG
             watcher.CFG = watcher.Config(
                 nom="test873vibe", depot="AlainDelree/depot-inexistant-test873",
-                rep_travail=rep_travail, topic_ntfy="test873vibe",
+                rep_travail=rep_travail,
                 max_essais=1, timeout_claude=15, notifier_local=False,
                 agent="vibe",
             )
@@ -159,7 +159,7 @@ def scenario_lancer_claude_capture_prompt_trop_long():
         ancien_cfg = watcher.CFG
         watcher.CFG = watcher.Config(
             nom="test873long", depot="AlainDelree/depot-inexistant-test873",
-            rep_travail=rep_travail, topic_ntfy="test873long",
+            rep_travail=rep_travail,
             max_essais=1, timeout_claude=15, notifier_local=False,
             agent="vibe",
         )

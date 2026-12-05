@@ -328,7 +328,7 @@ def main():
     Thread(target=surveiller_heartbeat, args=(app,), daemon=True).start()
 
     # Détection serveur des transitions d'issues (issue #187) : polling GitHub
-    # périodique qui déclenche bip/notify-send/ntfy sur le ThinkPad pour toute
+    # périodique qui déclenche bip/notify-send sur le ThinkPad pour toute
     # issue fermée (succès) ou marquée needs-human (échec), y compris celles
     # traitées par le PC Windows (CCW) — sans aucun appel réseau depuis le PC CCW.
     # Daemon → n'empêche jamais l'arrêt du processus. Désactivable via

@@ -173,7 +173,7 @@ Champs d'en-tête reconnus, tous optionnels sauf `PROJET` et `COMPLEXITE` :
 > le modifier.
 
 Label de notification par défaut : `notif_pc` est posé systématiquement,
-sauf si `LABELS` demande déjà explicitement `notif_gsm` ou `notif_tous`.
+sauf si `LABELS` le demande déjà explicitement.
 
 **Lot multi-issues (issue #508) :** un fichier peut contenir plusieurs blocs
 `#Titre:` à la suite — voir §3.13.
@@ -358,8 +358,8 @@ lignes distinctes.
 | `needs-human` | Posé automatiquement après 3 échecs — stoppe le retraitement |
 | `done` | Posé automatiquement au succès |
 | `notif_pc` | Ajoute une notification bureau (notify-send) |
-| `notif_gsm` | Ajoute une notification push (ntfy) |
-| `notif_tous` | notify-send + ntfy |
+| `notif_gsm` | **Retiré** (issue #993, retrait de ntfy étape E) — peut subsister sur d'anciennes issues, sans effet |
+| `notif_tous` | **Retiré** (issue #993, retrait de ntfy étape E) — peut subsister sur d'anciennes issues, sans effet |
 | `mode_scratch` | **ARME le mode lecture active** — écriture confinée au dossier scratch, voir §5 |
 | `mode_interactif` | Marqueur « interactif » (étude #888), **orthogonal** aux labels de mode ci-dessus — posé via le champ `INTERACTIF` (§6, spécifique à `issues_inbox/`). Exclut l'issue de la calibration automatique du TIMEOUT (§19). Depuis l'issue #901 (étape 2) : CCL est lancé dans une session **tmux** détachée (à laquelle Alain peut s'attacher, voir la commande postée dans l'issue) et surveillé de façon non bloquante jusqu'à la fin de la session ou l'expiration du TIMEOUT. Depuis l'issue #903 (étape 3) : la fin de session ne laisse plus jamais l'issue relançable — rapport de clôture écrit par CCL sur confirmation d'Alain (chemin fixe hors worktree) ⇒ clôture identique au chemin automatique (label `done`) ; session disparue sans rapport ⇒ fermeture SANS `done` ; TIMEOUT ⇒ label `needs-human`. Depuis l'issue #909 (étape 4) : le TIMEOUT est désormais suspendu pendant que CCL attend Alain (sentinelle de pause posée/retirée par des hooks Claude Code dédiés, réglages hors worktree) — une pause ne dure pas indéfiniment (limite absolue `DUREE_MAX_PAUSE_INTERACTIVE_S`, 12h), au-delà de laquelle c'est traité comme un TIMEOUT dépassé (`needs-human`, jamais une relance). Jamais retenu en lecture seule ni sur une issue destinée à Windows (`for-windows`) : comportement automatique appliqué, avec avertissement informatif, voir `watcher.est_interactif()`. Depuis l'issue #914 : un redémarrage du watcher pendant qu'une telle session est déjà amorcée (rapport, session tmux ou script orphelin présents) ne reposte plus l'ACK ni ne refait de commit de sauvegarde — la référence « depuis la sauvegarde » reste celle du tout premier lancement (`watcher._interactif_deja_amorce`/`_lire_etat_initial_interactif`) ; côté interface, aucun badge « tentative » n'est affiché pour ce label (indicateur sobre à la place, `static/js/resultats.js::estIssueInteractive`). Détail complet : `docs/contexte/mode_interactif.md`. |
 | `sans-redacteur` | Posé automatiquement quand `REDACTEUR` est absent de l'en-tête — signale une issue rédigée sans déclarer son projet d'origine, pour repérer un projet qui rédige à la place d'un autre, voir §3.4 |
@@ -374,17 +374,17 @@ lignes distinctes.
 > (`labels_github.LABELS`) — posés best-effort, un échec de pose (label
 > absent du dépôt) ne bloque jamais la clôture elle-même.
 
-> Sans label `notif_pc` / `notif_gsm` / `notif_tous`, aucune notification
-> sonore ou push n'est déclenchée. Le bip est strictement opt-in.
+> Sans label `notif_pc`, aucune notification sonore ou bureau n'est
+> déclenchée. Le bip est strictement opt-in. `notif_gsm`/`notif_tous` sont
+> retirés (issue #993) et n'ont plus aucun effet s'ils subsistent sur une
+> ancienne issue.
 
-### 4.1 Notifications — canaux et plateformes (issue #863)
+### 4.1 Notifications — canaux et plateformes (issue #863, retrait de ntfy issue #993)
 
-Trois canaux, tous best-effort (un échec ne bloque et ne fait jamais échouer
-une issue, seulement journalisé) : le **bip** (`scripts/traitement_fin.py`,
-toujours émis si un label `notif_*` est posé), la **bulle de bureau**
-(`notifications.py::notifier_bureau`, `notif_pc`/`notif_tous`) et **ntfy**
-(push téléphone, `notif_gsm`/`notif_tous`, indépendant de la plateforme —
-simple requête HTTP via `curl`).
+Deux canaux, tous deux best-effort (un échec ne bloque et ne fait jamais
+échouer une issue, seulement journalisé) : le **bip**
+(`scripts/traitement_fin.py`, toujours émis si le label `notif_pc` est posé)
+et la **bulle de bureau** (`notifications.py::notifier_bureau`, `notif_pc`).
 
 - **Linux (CCL, ThinkPad)** : bip via `aplay`, bulle via `notify-send`
   (paquet `libnotify-bin`) — comportement historique, inchangé par #863.
@@ -407,18 +407,20 @@ simple requête HTTP via `curl`).
   bureau interactif en « Session 0 »). Ce cas n'est pas détecté a priori
   (aucune dépendance supplémentaire pour l'interroger) : il se traduit par
   un timeout ou une erreur PowerShell/`winsound`, journalisée comme tout
-  autre échec de ces deux canaux. **Le canal ntfy reste disponible dans ce
-  cas** (requête HTTP sortante, aucun lien avec une session de bureau) : sur
-  une telle installation, préférer `notif_gsm`/`notif_tous` à `notif_pc`
-  seul.
+  autre échec de ces deux canaux. **Depuis le retrait de ntfy (issue #993),
+  il n'existe plus aucun canal de repli** pour une telle installation : une
+  issue traitée par un watcher Windows en service, sans session de bureau,
+  ne produit alors aucune notification perceptible — seule la trace dans le
+  journal watcher et le commentaire de clôture de l'issue restent
+  disponibles.
 - **Notification locale sur une machine Windows SEULE** (pas de ThinkPad
   CCL lançant `new_issue.py` pour centraliser) : le réglage `NOTIFIER_LOCAL`
   du `.conf` (défaut `true`, clé lue par `watcher.py`) doit rester à `true`
-  côté CCW pour que ce watcher émette lui-même bip/bulle/ntfy à la fin de
-  chaque issue. Sur une installation à deux postes (ThinkPad CCL + PC CCW),
+  côté CCW pour que ce watcher émette lui-même bip/bulle à la fin de chaque
+  issue. Sur une installation à deux postes (ThinkPad CCL + PC CCW),
   `NOTIFIER_LOCAL=false` est au contraire recommandé côté CCW, pour laisser
   `new_issue.py` (lancé sur le ThinkPad) centraliser toutes les
-  notifications sans doublon ntfy — voir §16 et `app/notifications_poller.py`.
+  notifications sans doublon — voir §16 et `app/notifications_poller.py`.
   Rappel : CCL/CCW ne modifie jamais `configs/*.conf` lui-même (ce réglage
   est réservé à Alain, voir §11).
 
@@ -1032,7 +1034,7 @@ les petits changements (une ligne CSS, un label, une couleur).
 4. Alain vérifie (`git show`) et pousse
 
 **Exception :** les modifications de `configs/*.conf` (`PERIMETRE`,
-`TOPIC_NTFY`, `FICHIER_CONTEXTE`, etc.) sont réservées à **Alain seul** —
+`MOT_DE_PASSE`, `FICHIER_CONTEXTE`, etc.) sont réservées à **Alain seul** —
 onglet Configuration de `new_issue.py`, ou directement à la main.
 **CCL/CCW ne modifient JAMAIS `configs/*.conf`**, quel que soit le mode
 (écriture comme lecture active) et même si l'issue le demande

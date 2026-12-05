@@ -150,7 +150,7 @@ def _isoler_etat(tmp_path: Path, nom: str, rep_travail: Path, **kwargs_config):
     watcher.FICHIER_ETAT_AMBIANCE = watcher.DOSSIER_LOGS / "etat_ambiance.json"
     watcher.CFG = watcher.Config(
         nom=nom, depot="AlainDelree/depot-inexistant-test584",
-        rep_travail=rep_travail, topic_ntfy=nom, notifier_local=False,
+        rep_travail=rep_travail, notifier_local=False,
         **kwargs_config,
     )
     return anciens

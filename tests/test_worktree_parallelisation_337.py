@@ -288,7 +288,7 @@ def scenario_chemin_et_branche_worktree():
     try:
         watcher.CFG = watcher.Config(
             nom="testproj", depot="AlainDelree/x",
-            rep_travail=Path("/tmp/nexiste_pas/testproj"), topic_ntfy="x",
+            rep_travail=Path("/tmp/nexiste_pas/testproj"),
         )
         chemin = watcher._chemin_worktree(42)
         assert chemin == watcher.DOSSIER_WORKTREES_DEDIE / "testproj-issue42", chemin
@@ -312,7 +312,7 @@ def scenario_dossier_dedie_cree_si_manquant():
         try:
             watcher.CFG = watcher.Config(
                 nom="testproj740", depot="AlainDelree/x",
-                rep_travail=tmp_path / "projet", topic_ntfy="x",
+                rep_travail=tmp_path / "projet",
             )
             assert not dossier_dedie.exists()
             chemin = watcher._chemin_worktree(7401)
@@ -345,7 +345,7 @@ def scenario_repli_si_dossier_dedie_inaccessible():
         try:
             watcher.CFG = watcher.Config(
                 nom="testproj740b", depot="AlainDelree/x",
-                rep_travail=rep_travail, topic_ntfy="x",
+                rep_travail=rep_travail,
             )
             with _capturer_logs_watcher() as logs:
                 chemin = watcher._chemin_worktree(7402)
@@ -374,7 +374,7 @@ def scenario_reglage_emplacement_pris_en_compte():
         try:
             watcher.CFG = watcher.Config(
                 nom="testproj740c", depot="AlainDelree/x",
-                rep_travail=tmp_path / "projet", topic_ntfy="x",
+                rep_travail=tmp_path / "projet",
             )
             chemin = watcher._chemin_worktree(7403)
             assert chemin == emplacement_perso / "testproj740c-issue7403", chemin
@@ -400,7 +400,7 @@ def scenario_worktree_ancien_emplacement_toujours_trouve_par_relance():
         ancien_dossier_dedie = watcher.DOSSIER_WORKTREES_DEDIE
         watcher.CFG = watcher.Config(
             nom="testproj740d", depot="AlainDelree/x",
-            rep_travail=rep_travail, topic_ntfy="x",
+            rep_travail=rep_travail,
         )
         try:
             numero = 7404
@@ -440,7 +440,7 @@ def scenario_creer_worktree_succes_et_repli():
         ancien_cfg = watcher.CFG
         watcher.CFG = watcher.Config(
             nom="testproj", depot="AlainDelree/x",
-            rep_travail=rep_travail, topic_ntfy="x",
+            rep_travail=rep_travail,
         )
         try:
             chemin, raison = watcher._creer_worktree(101)
@@ -490,7 +490,7 @@ def scenario_creer_worktree_avec_retries_reussit_via_bis():
         ancien_cfg = watcher.CFG
         watcher.CFG = watcher.Config(
             nom="testproj611", depot="AlainDelree/x",
-            rep_travail=rep_travail, topic_ntfy="x",
+            rep_travail=rep_travail,
         )
         try:
             numero = 611001
@@ -526,7 +526,7 @@ def scenario_creer_worktree_avec_retries_echoue_toutes_tentatives():
         ancien_cfg = watcher.CFG
         watcher.CFG = watcher.Config(
             nom="testproj611b", depot="AlainDelree/x",
-            rep_travail=rep_travail, topic_ntfy="x",
+            rep_travail=rep_travail,
         )
         try:
             numero = 611002
@@ -555,7 +555,7 @@ def scenario_creer_worktree_avec_retries_erreur_generique_sans_retry():
         ancien_cfg = watcher.CFG
         watcher.CFG = watcher.Config(
             nom="testproj611c", depot="AlainDelree/x",
-            rep_travail=rep_travail, topic_ntfy="x",
+            rep_travail=rep_travail,
         )
         try:
             numero = 611003
@@ -611,7 +611,7 @@ def _lancer_deux_issues_paralleles(tmp_path: Path, rep_travail: Path,
     watcher._threads_ecriture.clear()
     watcher.CFG = watcher.Config(
         nom=projet, depot="AlainDelree/depot-inexistant-test337",
-        rep_travail=rep_travail, topic_ntfy=projet,
+        rep_travail=rep_travail,
         max_essais=1, timeout_claude=15, notifier_local=False,
         max_write_parallele=2,
     )
@@ -800,7 +800,7 @@ def scenario_max_1_isole_dans_worktree():
         numero = 93373
         watcher.CFG = watcher.Config(
             nom="test577seq", depot="AlainDelree/depot-inexistant-test577",
-            rep_travail=rep_travail, topic_ntfy="test577seq",
+            rep_travail=rep_travail,
             max_essais=1, timeout_claude=15, notifier_local=False,
             max_write_parallele=1,
         )
@@ -895,7 +895,7 @@ def scenario_max_1_repli_si_worktree_echoue():
         numero = 93374
         with _contexte_watcher_isole(
             tmp_path, nom="test577repli", depot="AlainDelree/depot-inexistant-test577",
-            rep_travail=rep_travail, topic_ntfy="test577repli",
+            rep_travail=rep_travail,
             max_essais=1, timeout_claude=15, notifier_local=False,
             max_write_parallele=1,
         ):
@@ -986,7 +986,7 @@ def scenario_max_superieur_repli_si_toutes_tentatives_echouent():
         numero = 93375
         with _contexte_watcher_isole(
             tmp_path, nom="test611par", depot="AlainDelree/depot-inexistant-test611",
-            rep_travail=rep_travail, topic_ntfy="test611par",
+            rep_travail=rep_travail,
             max_essais=1, timeout_claude=15, notifier_local=False,
             max_write_parallele=2,
         ):
@@ -1065,7 +1065,7 @@ def scenario_needs_human_bloque_max_1():
         numero1, numero2 = 93761, 93762
         with _contexte_watcher_isole(
             tmp_path, nom="test576max1", depot="AlainDelree/depot-inexistant-test576",
-            rep_travail=rep_travail, topic_ntfy="test576max1",
+            rep_travail=rep_travail,
             max_essais=1, timeout_claude=15, notifier_local=False,
             max_write_parallele=1,
         ):
@@ -1147,7 +1147,7 @@ def scenario_needs_human_compte_avec_max_superieur():
         numero_bloquee, numero1, numero2 = 93763, 93764, 93765
         with _contexte_watcher_isole(
             tmp_path, nom="test576max2", depot="AlainDelree/depot-inexistant-test576",
-            rep_travail=rep_travail, topic_ntfy="test576max2",
+            rep_travail=rep_travail,
             max_essais=1, timeout_claude=15, notifier_local=False,
             max_write_parallele=2,
         ):
@@ -1194,7 +1194,7 @@ def scenario_reconciliation_fermeture_manuelle():
         numero = 93766
         with _contexte_watcher_isole(
             tmp_path, nom="test576reconcil", depot="AlainDelree/depot-inexistant-test576",
-            rep_travail=tmp_path / "projet_inexistant", topic_ntfy="test576reconcil",
+            rep_travail=tmp_path / "projet_inexistant",
         ):
             watcher._issues_en_cours_ajouter(numero)
             watcher._issue_write_bloquee_ajouter(numero)

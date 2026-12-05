@@ -236,7 +236,7 @@ def test_bout_en_bout_estimation_figee_au_lancement_et_inchangee(tmp_path, monke
     ancien_cfg = watcher.CFG
     watcher.CFG = watcher.Config(
         nom="bridge_agent", depot="AlainDelree/depot-inexistant-845",
-        rep_travail=tmp_path, topic_ntfy="", max_essais=3, timeout_claude=300,
+        rep_travail=tmp_path, max_essais=3, timeout_claude=300,
         notifier_local=False,
     )
     try:

@@ -46,7 +46,7 @@ ou directement par `gh issue create`) sur un poste Windows seul :
    poste, l'appel échoue (nssm absent du PATH, ou service inconnu). Cet
    échec n'est journalisé que côté serveur (journal de `new_issue.py`) —
    **jamais** en commentaire sur l'issue GitHub, **jamais** sous forme de
-   notification bureau/push. Même limite, déjà documentée pour le cas
+   notification bureau. Même limite, déjà documentée pour le cas
    SSH, en §14 de `BRIDGE_AGENT_DOC.md`.
 
 Résultat : l'issue reste ouverte indéfiniment, sans qu'aucun signal

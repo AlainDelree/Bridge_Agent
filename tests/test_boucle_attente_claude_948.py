@@ -120,7 +120,7 @@ def _intervalle_sondage_reduit(valeur: float):
 def _config_test(tmp_path: Path, nom: str) -> watcher.Config:
     return watcher.Config(
         nom=nom, depot="AlainDelree/Bridge_Agent",
-        rep_travail=tmp_path, topic_ntfy=nom,
+        rep_travail=tmp_path,
     )
 
 

@@ -97,7 +97,7 @@ def _rev_list(rep: Path, depuis: str) -> list[str]:
 def _config_isolee(rep_travail: Path, nom: str, cmd_backup: str = "") -> watcher.Config:
     return watcher.Config(
         nom=nom, depot="AlainDelree/x",
-        rep_travail=rep_travail, topic_ntfy=nom, cmd_backup=cmd_backup,
+        rep_travail=rep_travail, cmd_backup=cmd_backup,
     )
 
 

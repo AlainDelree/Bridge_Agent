@@ -101,7 +101,7 @@ def scenario_enfant_bloque_tue_apres_retour():
 
         watcher.CFG = watcher.Config(
             nom="test247", depot="AlainDelree/Bridge_Agent",
-            rep_travail=tmp_path, topic_ntfy="test247",
+            rep_travail=tmp_path,
         )
 
         pid_watcher_test = os.getpid()

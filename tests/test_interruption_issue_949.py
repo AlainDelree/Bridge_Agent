@@ -315,7 +315,7 @@ def scenario_interruption_mid_wait_arrete_sans_echec():
 
         with _contexte_isole(
             tmp_path, nom="test949a", depot="AlainDelree/depot-test949a",
-            rep_travail=rep_travail, topic_ntfy="test949a",
+            rep_travail=rep_travail,
             max_essais=3, timeout_claude=30, max_write_parallele=1,
         ), _intervalle_sondage_reduit(0.2), \
              _path_et_test_dir(bin_dir, test_dir), \
@@ -371,7 +371,7 @@ def scenario_demande_scoped_par_projet_et_numero():
         tmp_path = Path(tmp)
         with _contexte_isole(
             tmp_path, nom="projetA949", depot="AlainDelree/depot-a949",
-            rep_travail=tmp_path, topic_ntfy="projetA949",
+            rep_travail=tmp_path,
         ):
             def _poser(projet, numero):
                 chemin = watcher._chemin_demande_interruption(projet, numero)
@@ -407,7 +407,7 @@ def scenario_deux_issues_paralleles_une_seule_interrompue():
 
         with _contexte_isole(
             tmp_path, nom="test949par", depot="AlainDelree/depot-test949par",
-            rep_travail=rep_travail, topic_ntfy="test949par",
+            rep_travail=rep_travail,
             max_essais=3, timeout_claude=30, max_write_parallele=2,
         ), _intervalle_sondage_reduit(0.2), \
              _path_et_test_dir(bin_dir, test_dir), \
@@ -475,7 +475,7 @@ def scenario_purge_demande_perimee_au_demarrage():
 
         with _contexte_isole(
             tmp_path, nom="test949d", depot="AlainDelree/depot-test949d",
-            rep_travail=rep_travail, topic_ntfy="test949d",
+            rep_travail=rep_travail,
             max_essais=3, timeout_claude=30, max_write_parallele=1,
         ), _path_et_test_dir(bin_dir, test_dir), \
              _capturer_compte_rendu() as (commentaires, labels_poses, _alertes):
@@ -533,7 +533,7 @@ def scenario_priorite_sur_arret_critique():
 
         with _contexte_isole(
             tmp_path, nom="test949e", depot="AlainDelree/depot-test949e",
-            rep_travail=rep_travail, topic_ntfy="test949e",
+            rep_travail=rep_travail,
             max_essais=1, timeout_claude=30, max_write_parallele=1,
         ), _intervalle_sondage_reduit(0.2), \
              _path_et_test_dir(bin_dir, test_dir), \
@@ -583,7 +583,7 @@ def scenario_sans_demande_comportement_inchange():
 
         with _contexte_isole(
             tmp_path, nom="test949f", depot="AlainDelree/depot-test949f",
-            rep_travail=rep_travail, topic_ntfy="test949f",
+            rep_travail=rep_travail,
             max_essais=3, timeout_claude=30, max_write_parallele=1,
         ), _path_et_test_dir(bin_dir, test_dir), \
              _capturer_compte_rendu() as (commentaires, labels_poses, appels_alerte_critique):
@@ -673,7 +673,7 @@ def scenario_processus_detache_survit_limite_connue():
         tmp_path = Path(tmp)
         watcher.CFG = watcher.Config(
             nom="test949detache", depot="AlainDelree/depot-test949detache",
-            rep_travail=tmp_path, topic_ntfy="test949detache",
+            rep_travail=tmp_path,
         )
         pidfile = tmp_path / "pid_detache"
         bin_dir = tmp_path / "bin"

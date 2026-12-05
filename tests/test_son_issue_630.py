@@ -193,8 +193,7 @@ def test_son_a_jouer_silence_prioritaire_sur_global():
 
 def test_main_silence_ne_joue_aucun_bip_mais_notifie_quand_meme():
     # issue #699 : "silence" coupe uniquement le bip audible — le canal SSE
-    # (notifier_fin_issue) reste appelé normalement (ntfy non couvert ici,
-    # géré par un autre module — voir notifications_poller.py).
+    # (notifier_fin_issue) reste appelé normalement.
     with _Etat(), _SonGlobal("cloche"):
         etat_son_issue.definir_son("bridge_agent", 630, "silence")
 

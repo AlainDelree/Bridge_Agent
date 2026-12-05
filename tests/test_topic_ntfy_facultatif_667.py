@@ -4,7 +4,10 @@ placeholder imposé, plus d'exigence de validation).
 
 Couvre :
 - `watcher.CHAMPS_REQUIS` ne contient plus `TOPIC_NTFY` ;
-- `watcher.charger_config` accepte un `.conf` sans ligne `TOPIC_NTFY` ;
+- `watcher.Config` n'a plus de champ `topic_ntfy` (issue #993, retrait de
+  ntfy étape E) et `watcher.charger_config` accepte sans erreur un `.conf`
+  qui porte encore une ligne `TOPIC_NTFY` résiduelle (clé simplement
+  ignorée) ;
 - `nouveau_projet.creer_projet`/`ecrire_conf` : plus aucune ligne
   `TOPIC_NTFY` écrite dans le `.conf` généré (issue #989, retrait de ntfy
   étape C — le paramètre `topic` reste accepté pour compatibilité des
@@ -47,7 +50,23 @@ def test_champs_requis_sans_topic_ntfy():
 def test_charger_config_sans_topic_ntfy_ne_leve_pas(tmp_path):
     chemin = _ecrire_conf_sans_topic(tmp_path, "sanstopic", tmp_path / "rep")
     cfg = w.charger_config(chemin)
-    assert cfg.topic_ntfy == ""
+    assert not hasattr(cfg, "topic_ntfy")
+
+
+def test_charger_config_conf_avec_topic_ntfy_residuel_ne_leve_pas(tmp_path):
+    """Un `.conf` qui porte encore une ligne `TOPIC_NTFY` (résidu d'avant le
+    retrait de ntfy, issue #993 étape E) doit continuer de se charger sans
+    erreur — la clé est simplement ignorée — et `Config` n'expose plus de
+    champ `topic_ntfy`."""
+    rep = tmp_path / "rep"
+    chemin = tmp_path / "residuel.conf"
+    chemin.write_text(
+        f"NOM = residuel\nDEPOT = AlainDelree/residuel\n"
+        f"REP_TRAVAIL = {rep}\nTOPIC_NTFY = ancien-topic\n",
+        encoding="utf-8",
+    )
+    cfg = w.charger_config(chemin)
+    assert not hasattr(cfg, "topic_ntfy")
 
 
 def test_ecrire_conf_topic_vide_reste_vide(tmp_path, monkeypatch):

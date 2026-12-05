@@ -64,7 +64,7 @@ def _ajouter_commit(rep: Path, nom_fichier: str, message: str) -> None:
 def _config_isolee(rep_travail: Path, nom: str) -> watcher.Config:
     return watcher.Config(
         nom=nom, depot="AlainDelree/x",
-        rep_travail=rep_travail, topic_ntfy=nom,
+        rep_travail=rep_travail,
     )
 
 
@@ -326,7 +326,7 @@ def scenario_bloc_prompt_reprise_conditionnel():
         ancien_cfg = watcher.CFG
         watcher.CFG = watcher.Config(
             nom="test725prompt", depot="AlainDelree/x",
-            rep_travail=tmp_path, topic_ntfy="x",
+            rep_travail=tmp_path,
         )
         try:
             watcher.lancer_claude(

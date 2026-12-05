@@ -199,7 +199,7 @@ def _lancer_scenario(tmp_path: Path, rep_travail: Path, bin_dir: Path,
     ancien_cfg = watcher.CFG
     watcher.CFG = watcher.Config(
         nom=nom_cfg, depot="AlainDelree/depot-inexistant-test777",
-        rep_travail=rep_travail, topic_ntfy=nom_cfg,
+        rep_travail=rep_travail,
         max_essais=max_essais, timeout_claude=30, max_write_parallele=1,
     )
     watcher.issues_en_cours.discard(numero)

@@ -330,7 +330,7 @@ def _isolation_publications(tmp_path: Path, nom_cfg: str):
     watcher.DOSSIER_PUBLICATIONS_EN_ATTENTE = watcher.DOSSIER_LOGS / "publications_en_attente"
     watcher.CFG = watcher.Config(
         nom=nom_cfg, depot="exemple/depot-test",
-        rep_travail=tmp_path, topic_ntfy=nom_cfg,
+        rep_travail=tmp_path,
     )
     try:
         yield
@@ -477,7 +477,7 @@ def _isolation_tentative(tmp_path: Path, nom_cfg: str, numero: int, max_essais: 
     ancien_cfg = watcher.CFG
     watcher.CFG = watcher.Config(
         nom=nom_cfg, depot="exemple/depot-test",
-        rep_travail=rep_travail, topic_ntfy=nom_cfg,
+        rep_travail=rep_travail,
         max_essais=max_essais, timeout_claude=15, notifier_local=False,
     )
     watcher.issues_en_cours.discard(numero)

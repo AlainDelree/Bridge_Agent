@@ -1675,7 +1675,6 @@ class Config:
     rep_travail: Path    # répertoire de travail de Claude Code pour CE projet
 
     # Optionnels (défauts sensés)
-    topic_ntfy: str       = ""     # topic ntfy pour les push téléphone (issue #667) ; vide = notifications ntfy désactivées, aucun envoi ni erreur
     label: str            = "for-linux"
     intervalle: int       = 10
     max_essais: int       = 3
@@ -1797,7 +1796,6 @@ def charger_config(chemin: Path) -> Config:
         nom         = brut["NOM"],
         depot       = brut["DEPOT"],
         rep_travail = Path(brut["REP_TRAVAIL"]).expanduser(),
-        topic_ntfy  = brut.get("TOPIC_NTFY", ""),
         label       = brut.get("LABEL") or "for-linux",
         intervalle     = entier("INTERVALLE", 10),
         max_essais     = entier("MAX_ESSAIS", 3),
@@ -2749,7 +2747,7 @@ def verifier_accumulation_worktrees() -> None:
     Au-delà de `CFG.seuil_alerte_worktrees` worktrees secondaires actifs
     (défaut 3), émet un log.warning listant chemin + branche de chacun, à
     CHAQUE cycle tant que le nombre reste au-dessus du seuil. En dessous,
-    silence total — pas de log superflu. Pas de notification ntfy/bureau,
+    silence total — pas de log superflu. Pas de notification bureau,
     volontairement : un WARNING dans le journal watcher suffit, visible
     depuis l'onglet Journal de l'interface web."""
     secondaires = _lister_worktrees_secondaires()
@@ -7844,9 +7842,8 @@ def _signaler_repli_worktree_echoue(numero: int, raison: str | None) -> None:
     modifié par cette fonction (toujours propre, jamais d'exception) — appelée
     par `traiter_issue` juste avant de l'effectuer, sur trois canaux :
     notify-send immédiat (bulle bureau Linux, instantané et visible si Alain
-    est présent, contrairement à ntfy qui peut accuser un délai), un
-    log.warning explicite avec le chemin, et une mention dans le compte-rendu
-    de clôture de l'issue (assurée séparément par l'appelant, via
+    est présent), un log.warning explicite avec le chemin, et une mention
+    dans le compte-rendu de clôture de l'issue (assurée séparément par l'appelant, via
     `echec_worktree_deja_pris` transmis à `_traiter_issue_synchrone` —
     mécanisme déjà en place depuis #589)."""
     log.warning(
@@ -8510,7 +8507,7 @@ def _empreinte_configs() -> dict[str, bytes]:
     """Instantané intégral de configs/*.conf (issue #318), pris juste avant un
     traitement en mode_write. Sert de base à `_restaurer_configs_modifies` pour
     détecter ET annuler toute modification de ce dossier par CCL/CCW — ces
-    fichiers (PERIMETRE, TOPIC_NTFY, FICHIER_CONTEXTE, ...) ne sont modifiables
+    fichiers (PERIMETRE, MOT_DE_PASSE, FICHIER_CONTEXTE, ...) ne sont modifiables
     qu'à la main par Alain (ou via l'onglet Configuration de new_issue.py),
     jamais par une issue, cf. consignes/globales.md. `configs/` est commun à
     TOUS les projets (partagé par ce watcher.py, cf. DOSSIER_SCRIPT) : cette

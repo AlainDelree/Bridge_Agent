@@ -190,7 +190,7 @@ def scenario_tache_watcher_mort_ignoree():
         ancien_dossier_verrous = watcher.DOSSIER_VERROUS
         watcher.DOSSIER_VERROUS = tmp_path / "verrous"
         cfg = watcher.Config(nom="test947-mort", depot="AlainDelree/depot-inexistant-947",
-                              rep_travail=rep, topic_ntfy="test947-mort")
+                              rep_travail=rep)
         try:
             verrou = watcher._chemin_verrou(rep)
             verrou.parent.mkdir(parents=True, exist_ok=True)

@@ -21,15 +21,13 @@ réinstallation, pas la paire de clés côté CCL.
 
 > **Avant de réinstaller.** Noter, avant d'effacer le disque : la liste des
 > projets CCW actifs et leur dépôt GitHub (lignes `<nom>_ccw` du tableau §2
-> de `BRIDGE_AGENT_DOC.md`), et la valeur du `TOPIC_NTFY` de chacun (dans
-> `configs\<nom>-ccw.conf`, pour chaque projet dédié, et dans `configs\
-> ccw.conf` pour le canal unifié). Puis copier ces fichiers `*-ccw.conf` et
-> `ccw.conf` **hors du disque qui sera effacé** (par exemple sur le
-> ThinkPad). Aucun de ces fichiers n'est versionné (voir l'étape 7
-> ci-dessous) : sans cette copie, seul le repli de l'étape 7 (recréation via
-> `creer_projet_ccw_complet.ps1`) permet de reconstituer les projets, sans
-> retrouver le `TOPIC_NTFY` déjà choisi pour chacun. Ne pas recopier le
-> contenu de ces fichiers dans cette documentation.
+> de `BRIDGE_AGENT_DOC.md`). Puis copier les fichiers `configs\<nom>-ccw.conf`
+> (pour chaque projet dédié) et `configs\ccw.conf` (pour le canal unifié)
+> **hors du disque qui sera effacé** (par exemple sur le ThinkPad). Aucun de
+> ces fichiers n'est versionné (voir l'étape 7 ci-dessous) : sans cette
+> copie, seul le repli de l'étape 7 (recréation via
+> `creer_projet_ccw_complet.ps1`) permet de reconstituer les projets. Ne pas
+> recopier le contenu de ces fichiers dans cette documentation.
 
 **Voir `REINSTALLATION_WINDOWS.md` (ce dossier)** pour la procédure complète
 en amont de cette étape : fabrication de la clé USB bootable (source de
@@ -161,8 +159,8 @@ Claude Code (installeur natif), désactive Windows Update (décision du
 27/09/2026, suite à un plantage `ucrtbase.dll` causé par une mise à jour
 cumulative), clone `Bridge_Agent` en lecture seule dans
 `C:\CCW\Bridge_Agent`, génère la paire de clés de bootstrap « Projet CCW »
-(voir étape 8 ci-dessous), écrit `configs\ccw.conf` (avec un placeholder
-`TOPIC_NTFY`) et enregistre le service Windows `CCW-Watcher` via NSSM — avec
+(voir étape 8 ci-dessous), écrit `configs\ccw.conf` et enregistre le
+service Windows `CCW-Watcher` via NSSM — avec
 son `PATH` complet posé dans `AppEnvironmentExtra` (machine + `.local\bin` du
 compte de service + `WindowsApps`), sans quoi le service ne verrait ni
 `claude.exe` ni les autres exécutables installés en per-user.
@@ -202,10 +200,9 @@ considérer le provisioning terminé.
 > `-File`, plutôt que de coller un bloc multi-lignes directement dans le
 > prompt.
 
-### 5. Renseigner le topic ntfy et poser les tokens
+### 5. Poser les tokens
 
-Éditer `TOPIC_NTFY` dans `configs\ccw.conf` (remplacer le placeholder par
-le topic réel), puis lancer :
+Lancer :
 
 ```powershell
 .\mettre_a_jour_tokens_ccw.ps1

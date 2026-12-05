@@ -408,7 +408,7 @@ def scenario_traiter_creation_succes(tmp_path_factory):
         verifier_faux_executables_actifs(bin_dir, ["gh", "powershell"])
         watcher.CFG = watcher.Config(
             nom="ccw", depot=DEPOT_INEXISTANT_556,
-            rep_travail=Path("/tmp/nexiste-pas-556"), topic_ntfy="ccw",
+            rep_travail=Path("/tmp/nexiste-pas-556"),
             label="for-windows", notifier_local=False,
         )
         watcher.CHEMIN_CLE_PRIVEE_BOOTSTRAP = priv
@@ -493,7 +493,7 @@ def scenario_traiter_creation_champ_manquant_needs_human(tmp_path_factory):
         verifier_faux_executables_actifs(bin_dir, ["gh", "powershell"])
         watcher.CFG = watcher.Config(
             nom="ccw", depot=DEPOT_INEXISTANT_556,
-            rep_travail=Path("/tmp/nexiste-pas-556b"), topic_ntfy="ccw",
+            rep_travail=Path("/tmp/nexiste-pas-556b"),
             label="for-windows", notifier_local=False,
         )
         watcher.platform.system = lambda: "Windows"
@@ -539,7 +539,7 @@ def scenario_traiter_creation_dry_run(tmp_path_factory):
         verifier_faux_executables_actifs(bin_dir, ["gh", "powershell"])
         watcher.CFG = watcher.Config(
             nom="ccw", depot=DEPOT_INEXISTANT_556,
-            rep_travail=Path("/tmp/nexiste-pas-556c"), topic_ntfy="ccw",
+            rep_travail=Path("/tmp/nexiste-pas-556c"),
             label="for-windows", notifier_local=False,
         )
         watcher.platform.system = lambda: "Windows"
@@ -599,7 +599,7 @@ def scenario_dispatch_jamais_claude(tmp_path_factory):
         watcher.DOSSIER_VERROUS = tmp / "verrous"
         watcher.CFG = watcher.Config(
             nom="ccw", depot=DEPOT_INEXISTANT_556,
-            rep_travail=Path("/tmp/nexiste-pas-556d"), topic_ntfy="ccw",
+            rep_travail=Path("/tmp/nexiste-pas-556d"),
             label="for-windows", notifier_local=False,
         )
         watcher.CHEMIN_CLE_PRIVEE_BOOTSTRAP = priv

@@ -104,7 +104,7 @@ exit 0
             ancien_cfg = watcher.CFG
             watcher.CFG = watcher.Config(
                 nom="test781vibe", depot="AlainDelree/depot-inexistant-test781",
-                rep_travail=rep_travail, topic_ntfy="test781vibe",
+                rep_travail=rep_travail,
                 max_essais=1, timeout_claude=15, notifier_local=False,
                 agent="vibe",
             )
@@ -179,7 +179,7 @@ exit 0
             ancien_cfg = watcher.CFG
             watcher.CFG = watcher.Config(
                 nom="test781log", depot="AlainDelree/depot-inexistant-test781",
-                rep_travail=rep_travail, topic_ntfy="test781log",
+                rep_travail=rep_travail,
                 max_essais=1, timeout_claude=15, notifier_local=False,
                 agent="claude",
             )
@@ -234,7 +234,7 @@ def scenario_message_commits_ne_reprend_plus_hypothese_581():
     ancien_cfg = watcher.CFG
     watcher.CFG = watcher.Config(
         nom="test781msg", depot="AlainDelree/depot-inexistant-test781",
-        rep_travail=Path("/tmp"), topic_ntfy="test781msg",
+        rep_travail=Path("/tmp"),
     )
     commentaires, labels_poses, notifs = [], [], []
     ancien_commenter = watcher.commenter_issue

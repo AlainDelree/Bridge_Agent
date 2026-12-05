@@ -778,9 +778,8 @@
       décrit ci-dessus pour le bouton « Interrompre » d'une issue
       interactive.
 - [ ] **Cases de notification conformes aux labels réels** (issues #633,
-      #634) : pour une issue portant `notif_pc` (et/ou `notif_gsm`/
-      `notif_tous`), la case correspondante est **cochée dès l'apparition de
-      la ligne** — y compris pour une issue apparue par `creation_issue`
+      #634) : pour une issue portant `notif_pc`, la case correspondante est
+      **cochée dès l'apparition de la ligne** — y compris pour une issue apparue par `creation_issue`
       (issues_inbox), **avant même** sa prise en charge par `debut_issue`
       (issue #634 : les labels réels arrivent dans l'événement de création
       lui-même, plus de fenêtre où la case serait décochée à tort), pas
@@ -1324,17 +1323,14 @@ plus d'`onclick=`/`onchange=`/`oninput=` inline.)*
 
 ## Onglet « CCW » (sorti d'app.js vers `static/js/ccw.js`, issue #649)
 
-- [ ] Liste des projets CCW (bouton « Rafraîchir ») ; état des services,
-      TOPIC_NTFY (⚠ à définir / ✓ renseigné / ? inconnu).
+- [ ] Liste des projets CCW (bouton « Rafraîchir ») ; état des services.
 - [ ] Cliquer une ligne du tableau pré-sélectionne le projet dans « Finaliser »
       — cliquer un bouton d'action de la même ligne (Redémarrer/Démarrer/
       Arrêter) ne déclenche PAS la pré-sélection.
 - [ ] Changer de projet dans « Finaliser » (clic sur une ligne du tableau OU
-      sélection directe dans le menu déroulant) vide les trois champs (topic,
-      GH_TOKEN, CLAUDE_CODE_OAUTH_TOKEN) — un token d'un projet précédent ne
+      sélection directe dans le menu déroulant) vide les deux champs
+      (GH_TOKEN, CLAUDE_CODE_OAUTH_TOKEN) — un token d'un projet précédent ne
       doit jamais rester affiché pour un autre projet (issue #666).
-- [ ] Finaliser un projet vide aussi le champ TOPIC_NTFY (en plus des deux
-      tokens, déjà vidés) après soumission, succès ou échec (issue #666).
 - [ ] Ajouter un projet ; finaliser un projet (tokens masqués + œil 👁/🙈).
 - [ ] Actions redémarrer/démarrer/arrêter (confirmation avant redémarrer/
       arrêter) ; nettoyer les verrous depuis le panneau latéral (confirmation) ;

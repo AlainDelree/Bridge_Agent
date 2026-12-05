@@ -345,7 +345,7 @@ def scenario_ouverte_sans_needs_human_traitee_normalement():
 
         with _contexte_isole(
             tmp_path, nom="test973a", depot="AlainDelree/depot-test973a",
-            rep_travail=rep_travail, topic_ntfy="test973a",
+            rep_travail=rep_travail,
             max_essais=3, timeout_claude=30, max_write_parallele=1,
         ), _path_et_test_dir(bin_dir, test_dir), \
              _capturer_compte_rendu() as (commentaires, _labels_poses), \
@@ -377,7 +377,7 @@ def scenario_fermee_non_traitee():
 
         with _contexte_isole(
             tmp_path, nom="test973b", depot="AlainDelree/depot-test973b",
-            rep_travail=rep_travail, topic_ntfy="test973b",
+            rep_travail=rep_travail,
             max_essais=3, timeout_claude=30, max_write_parallele=1,
         ), _path_et_test_dir(bin_dir, test_dir), \
              _capturer_compte_rendu() as (commentaires, labels_poses), \
@@ -421,7 +421,7 @@ def scenario_needs_human_non_traitee():
 
         with _contexte_isole(
             tmp_path, nom="test973c", depot="AlainDelree/depot-test973c",
-            rep_travail=rep_travail, topic_ntfy="test973c",
+            rep_travail=rep_travail,
             max_essais=3, timeout_claude=30, max_write_parallele=1,
         ), _path_et_test_dir(bin_dir, test_dir), \
              _capturer_compte_rendu() as (commentaires, labels_poses), \
@@ -461,7 +461,7 @@ def scenario_fermeture_apparue_entre_deux_tentatives():
 
         with _contexte_isole(
             tmp_path, nom="test973d", depot="AlainDelree/depot-test973d",
-            rep_travail=rep_travail, topic_ntfy="test973d",
+            rep_travail=rep_travail,
             max_essais=3, timeout_claude=30, max_write_parallele=1,
         ), _pause_entre_tentatives_reduite(0.3), \
              _path_et_test_dir(bin_dir, test_dir), \
@@ -525,7 +525,7 @@ def scenario_lecture_directe_en_echec_comportement_inchange():
 
         with _contexte_isole(
             tmp_path, nom="test973e", depot="AlainDelree/depot-test973e",
-            rep_travail=rep_travail, topic_ntfy="test973e",
+            rep_travail=rep_travail,
             max_essais=3, timeout_claude=30, max_write_parallele=1,
         ), _path_et_test_dir(bin_dir, test_dir), \
              _capturer_compte_rendu() as (commentaires, _labels_poses), \
@@ -559,7 +559,7 @@ def scenario_relance_apres_needs_human_toujours_traitee():
 
         with _contexte_isole(
             tmp_path, nom="test973f", depot=depot,
-            rep_travail=rep_travail, topic_ntfy="test973f",
+            rep_travail=rep_travail,
             max_essais=3, timeout_claude=30, max_write_parallele=1,
         ), _path_et_test_dir(bin_dir, test_dir), \
              _capturer_compte_rendu() as (commentaires, _labels_poses), \
@@ -607,7 +607,7 @@ def scenario_unitaire_etat_reel_issue_formes_variees():
 
         with _contexte_isole(
             tmp_path, nom="test973g", depot="AlainDelree/depot-test973g",
-            rep_travail=tmp_path, topic_ntfy="test973g",
+            rep_travail=tmp_path,
         ), _path_et_test_dir(bin_dir, test_dir):
 
             _ecrire_etat(test_dir, 1, "OPEN", [])
@@ -635,7 +635,7 @@ def scenario_unitaire_etat_reel_issue_gh_absent_retourne_none():
         tmp_path = Path(tmp)
         with _contexte_isole(
             tmp_path, nom="test973h", depot="AlainDelree/depot-test973h",
-            rep_travail=tmp_path, topic_ntfy="test973h",
+            rep_travail=tmp_path,
         ):
             ancien_path = os.environ.get("PATH", "")
             # PATH sans AUCUN `gh` : FileNotFoundError, capturée par

@@ -17,8 +17,8 @@ vers Claude Code Linux (CCL) via Bridge_Agent.
 | `done` | Posé automatiquement par le watcher en cas de succès |
 | `needs-human` | Posé automatiquement après 3 échecs — stoppe le retraitement |
 | `notif_pc` | Notification bureau (notify-send) à la clôture |
-| `notif_gsm` | Notification push (ntfy) à la clôture |
-| `notif_tous` | Les deux |
+| `notif_gsm` | **Retiré** (issue #993, retrait de ntfy) — peut subsister sur d'anciennes issues, sans effet |
+| `notif_tous` | **Retiré** (issue #993, retrait de ntfy) — peut subsister sur d'anciennes issues, sans effet |
 
 ---
 

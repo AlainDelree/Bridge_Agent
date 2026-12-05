@@ -140,7 +140,6 @@ def _executer_lister_issues(issues_completes, issues_filtrees_numeros, label="fo
         nom="test_971",
         depot="exemple/depot-test",
         rep_travail=Path("/tmp/rep_test_971"),
-        topic_ntfy="",
         label=label,
     )
     _reset_etat_controle()
@@ -227,7 +226,7 @@ def scenario_defaut_un_seul_avertissement_puis_retour_normal():
     la normale → UNE ligne d'info."""
     watcher.CFG = watcher.Config(
         nom="test_971b", depot="exemple/depot-test",
-        rep_travail=Path("/tmp/rep_test_971b"), topic_ntfy="", label="for-linux",
+        rep_travail=Path("/tmp/rep_test_971b"), label="for-linux",
     )
     _reset_etat_controle()
     issue_970 = _issue_gh(970)
@@ -265,7 +264,7 @@ def scenario_controle_en_echec_silencieux():
     aucune notification."""
     watcher.CFG = watcher.Config(
         nom="test_971c", depot="exemple/depot-test",
-        rep_travail=Path("/tmp/rep_test_971c"), topic_ntfy="", label="for-linux",
+        rep_travail=Path("/tmp/rep_test_971c"), label="for-linux",
     )
     _reset_etat_controle()
     capture = _CaptureLog()
@@ -314,7 +313,7 @@ def scenario_issue_recente_absente_aucune_alerte():
     watcher la traite déjà correctement via la liste complète."""
     watcher.CFG = watcher.Config(
         nom="test_975a", depot="exemple/depot-test",
-        rep_travail=Path("/tmp/rep_test_975a"), topic_ntfy="", label="for-linux",
+        rep_travail=Path("/tmp/rep_test_975a"), label="for-linux",
     )
     _reset_etat_controle()
     recente = _issue_gh(980, cree_il_y_a_s=10)
@@ -331,7 +330,7 @@ def scenario_issue_ancienne_absente_un_avertissement():
     habituel (et ne le cite elle-même qu'une fois)."""
     watcher.CFG = watcher.Config(
         nom="test_975b", depot="exemple/depot-test",
-        rep_travail=Path("/tmp/rep_test_975b"), topic_ntfy="", label="for-linux",
+        rep_travail=Path("/tmp/rep_test_975b"), label="for-linux",
     )
     _reset_etat_controle()
     ancienne = _issue_gh(981, cree_il_y_a_s=watcher.DELAI_GRACE_NOUVELLE_ISSUE_S + 60)
@@ -348,7 +347,7 @@ def scenario_recente_et_ancienne_absentes_seule_ancienne_citee():
     temps — seule l'ancienne est comptée et citée dans l'avertissement."""
     watcher.CFG = watcher.Config(
         nom="test_975c", depot="exemple/depot-test",
-        rep_travail=Path("/tmp/rep_test_975c"), topic_ntfy="", label="for-linux",
+        rep_travail=Path("/tmp/rep_test_975c"), label="for-linux",
     )
     _reset_etat_controle()
     recente = _issue_gh(982, cree_il_y_a_s=5)
@@ -370,7 +369,7 @@ def scenario_recente_devient_assez_ancienne_avertissement_differe():
     part alors — avec le même numéro."""
     watcher.CFG = watcher.Config(
         nom="test_975d", depot="exemple/depot-test",
-        rep_travail=Path("/tmp/rep_test_975d"), topic_ntfy="", label="for-linux",
+        rep_travail=Path("/tmp/rep_test_975d"), label="for-linux",
     )
     _reset_etat_controle()
 
@@ -400,7 +399,7 @@ def scenario_date_absente_ou_illisible_traitee_comme_ancienne():
     est traitée comme ANCIENNE (jamais écartée) — l'avertissement part."""
     watcher.CFG = watcher.Config(
         nom="test_975e", depot="exemple/depot-test",
-        rep_travail=Path("/tmp/rep_test_975e"), topic_ntfy="", label="for-linux",
+        rep_travail=Path("/tmp/rep_test_975e"), label="for-linux",
     )
 
     for numero, date_creation in ((985, None), (986, "pas-une-date-iso")):

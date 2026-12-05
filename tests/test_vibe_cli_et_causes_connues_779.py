@@ -88,7 +88,7 @@ exit 0
             # Agent vibe : VIBE_CLI=python attendu dans le subprocess.
             watcher.CFG = watcher.Config(
                 nom="test779vibe", depot="AlainDelree/depot-inexistant-test779",
-                rep_travail=rep_travail, topic_ntfy="test779vibe",
+                rep_travail=rep_travail,
                 max_essais=1, timeout_claude=15, notifier_local=False,
                 agent="vibe",
             )
@@ -104,7 +104,7 @@ exit 0
             # Agent claude : comportement historique inchangé, pas de VIBE_CLI.
             watcher.CFG = watcher.Config(
                 nom="test779claude", depot="AlainDelree/depot-inexistant-test779",
-                rep_travail=rep_travail, topic_ntfy="test779claude",
+                rep_travail=rep_travail,
                 max_essais=1, timeout_claude=15, notifier_local=False,
                 agent="claude",
             )
@@ -141,7 +141,7 @@ def scenario_reconnaissance_signature_interface_vibe():
     ancien_cfg = watcher.CFG
     watcher.CFG = watcher.Config(
         nom="test779sig", depot="AlainDelree/depot-inexistant-test779",
-        rep_travail=Path("/tmp"), topic_ntfy="test779sig",
+        rep_travail=Path("/tmp"),
         agent="vibe",
     )
     try:
@@ -219,7 +219,7 @@ exit 0
         ancien_cfg = watcher.CFG
         watcher.CFG = watcher.Config(
             nom="test779cloture", depot="AlainDelree/depot-inexistant-test779",
-            rep_travail=rep_travail, topic_ntfy="test779cloture",
+            rep_travail=rep_travail,
             max_essais=5, timeout_claude=15, notifier_local=False,
             agent="vibe",
         )

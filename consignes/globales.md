@@ -77,7 +77,7 @@
   local, l'extension du PÉRIMÈTRE associée, et une checklist par projet
   déjà buildé.
 - **Interdiction absolue de modifier `configs/*.conf` :** CCL/CCW ne
-  modifie JAMAIS un fichier `configs/*.conf` (PERIMETRE, TOPIC_NTFY,
+  modifie JAMAIS un fichier `configs/*.conf` (PERIMETRE, MOT_DE_PASSE,
   FICHIER_CONTEXTE, etc.), même si une issue le demande explicitement en
   toutes lettres. Seul Alain modifie ces fichiers, à la main ou via
   l'onglet Configuration de `new_issue.py`. Si une issue demande une

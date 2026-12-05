@@ -123,7 +123,7 @@ def scenario_contexte_disjoint_ajoute_chemin_outil():
         ancien_cfg = watcher.CFG
         watcher.CFG = watcher.Config(
             nom="test833ctx1", depot="AlainDelree/x", rep_travail=outil,
-            perimetre_dynamique=True, topic_ntfy="",
+            perimetre_dynamique=True,
         )
         try:
             body = f"| REPO_CIBLE | {cible} |\n"
@@ -151,7 +151,7 @@ def scenario_contexte_identique_ou_imbrique_rien_ajoute():
         projet.mkdir()
         watcher.CFG = watcher.Config(
             nom="test833ctx2", depot="AlainDelree/x", rep_travail=projet,
-            perimetre_dynamique=True, topic_ntfy="",
+            perimetre_dynamique=True,
         )
         try:
             contexte = watcher._resoudre_contexte_execution(
@@ -168,7 +168,7 @@ def scenario_contexte_identique_ou_imbrique_rien_ajoute():
         outil_sous.mkdir(parents=True)
         watcher.CFG = watcher.Config(
             nom="test833ctx3", depot="AlainDelree/x", rep_travail=outil_sous,
-            perimetre_dynamique=True, topic_ntfy="",
+            perimetre_dynamique=True,
         )
         try:
             contexte = watcher._resoudre_contexte_execution(
@@ -184,7 +184,7 @@ def scenario_contexte_identique_ou_imbrique_rien_ajoute():
         cible_sous.mkdir(parents=True)
         watcher.CFG = watcher.Config(
             nom="test833ctx4", depot="AlainDelree/x", rep_travail=outil_parent,
-            perimetre_dynamique=True, topic_ntfy="",
+            perimetre_dynamique=True,
         )
         try:
             contexte = watcher._resoudre_contexte_execution(
@@ -208,7 +208,7 @@ def scenario_contexte_vibe_jamais_ajoute():
         ancien_cfg = watcher.CFG
         watcher.CFG = watcher.Config(
             nom="test833ctx5", depot="AlainDelree/x", rep_travail=outil,
-            perimetre_dynamique=True, topic_ntfy="", agent="vibe",
+            perimetre_dynamique=True, agent="vibe",
         )
         try:
             contexte = watcher._resoudre_contexte_execution(
@@ -285,7 +285,7 @@ def scenario_clause_prompt_lancer_claude_disjoint():
         cible = tmp_path / "cible"
         cible.mkdir()
         ancien_cfg = watcher.CFG
-        watcher.CFG = watcher.Config(nom="test833p1", depot="AlainDelree/x", rep_travail=tmp_path, topic_ntfy="")
+        watcher.CFG = watcher.Config(nom="test833p1", depot="AlainDelree/x", rep_travail=tmp_path)
         try:
             prompt = _capturer_prompt(tmp_path, lambda: watcher.lancer_claude(
                 83311, "Test #833 — clause prompt disjoint", "corps", dry_run=False,
@@ -312,7 +312,7 @@ def scenario_clause_prompt_lancer_claude_inchangee():
         projet = tmp_path / "projet"
         projet.mkdir()
         ancien_cfg = watcher.CFG
-        watcher.CFG = watcher.Config(nom="test833p2", depot="AlainDelree/x", rep_travail=tmp_path, topic_ntfy="")
+        watcher.CFG = watcher.Config(nom="test833p2", depot="AlainDelree/x", rep_travail=tmp_path)
         try:
             prompt = _capturer_prompt(tmp_path, lambda: watcher.lancer_claude(
                 83312, "Test #833 — clause prompt inchangée", "corps", dry_run=False,
@@ -345,7 +345,7 @@ def scenario_clause_prompt_diagnostic_disjoint():
         cible.mkdir()
         ancien_cfg = watcher.CFG
         watcher.CFG = watcher.Config(nom="test833p3", depot="AlainDelree/x", rep_travail=tmp_path,
-                                      topic_ntfy="", timeout_diagnostic=15)
+                                      timeout_diagnostic=15)
         try:
             prompt = _capturer_prompt(tmp_path, lambda: watcher.diagnostiquer_echec(
                 83313, "Test #833 — diagnostic disjoint", "corps", "dernière erreur",
@@ -370,7 +370,7 @@ def scenario_clause_prompt_diagnostic_inchangee():
         projet.mkdir()
         ancien_cfg = watcher.CFG
         watcher.CFG = watcher.Config(nom="test833p4", depot="AlainDelree/x", rep_travail=tmp_path,
-                                      topic_ntfy="", timeout_diagnostic=15)
+                                      timeout_diagnostic=15)
         try:
             prompt = _capturer_prompt(tmp_path, lambda: watcher.diagnostiquer_echec(
                 83314, "Test #833 — diagnostic inchangé", "corps", "dernière erreur",
@@ -449,7 +449,7 @@ def _executer_scenario_violation_outil(nom_projet: str, numero: int, labels: lis
         ancien_cfg = watcher.CFG
         watcher.CFG = watcher.Config(
             nom=nom_projet, depot="AlainDelree/depot-inexistant-test833",
-            rep_travail=outil, perimetre_dynamique=True, topic_ntfy=nom_projet,
+            rep_travail=outil, perimetre_dynamique=True,
             max_essais=3, timeout_claude=15, notifier_local=False,
         )
         watcher.issues_en_cours.discard(numero)
@@ -567,7 +567,7 @@ def scenario_fichier_ignore_non_detecte():
         numero = 83324
         watcher.CFG = watcher.Config(
             nom="test833ignore", depot="AlainDelree/depot-inexistant-test833",
-            rep_travail=outil, perimetre_dynamique=True, topic_ntfy="test833ignore",
+            rep_travail=outil, perimetre_dynamique=True,
             max_essais=1, timeout_claude=15, notifier_local=False,
         )
         watcher.issues_en_cours.discard(numero)

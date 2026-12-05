@@ -108,7 +108,7 @@ def scenario_lecture_active_vibe_indisponible():
         ancien_cfg = watcher.CFG
         watcher.CFG = watcher.Config(
             nom="test761vibe", depot="AlainDelree/depot-inexistant-test761",
-            rep_travail=rep_travail, topic_ntfy="test761vibe",
+            rep_travail=rep_travail,
             max_essais=1, timeout_claude=15, notifier_local=False,
             agent="vibe",
         )
@@ -199,7 +199,7 @@ exit 0
         ancien_cfg = watcher.CFG
         watcher.CFG = watcher.Config(
             nom="test761a", depot="AlainDelree/depot-inexistant-test761",
-            rep_travail=rep_travail, topic_ntfy="test761a",
+            rep_travail=rep_travail,
             max_essais=2, timeout_claude=15, notifier_local=False,
         )
         watcher.issues_en_cours.discard(9761)
@@ -270,7 +270,7 @@ exit 0
         ancien_cfg = watcher.CFG
         watcher.CFG = watcher.Config(
             nom="test761b", depot="AlainDelree/depot-inexistant-test761",
-            rep_travail=rep_travail, topic_ntfy="test761b",
+            rep_travail=rep_travail,
             max_essais=5, timeout_claude=15, notifier_local=False,
         )
         watcher.issues_en_cours.discard(9762)

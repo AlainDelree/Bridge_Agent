@@ -140,7 +140,7 @@ def scenario_message_echec_clair_plutot_que_erreur_brute():
     ancien_cfg = watcher.CFG
     watcher.CFG = watcher.Config(
         nom="test885vibe", depot="AlainDelree/depot-inexistant-test885",
-        rep_travail=Path("/tmp/exemple_perimetre_885"), topic_ntfy="test885vibe",
+        rep_travail=Path("/tmp/exemple_perimetre_885"),
         max_essais=1, timeout_claude=15, notifier_local=False,
         agent="vibe",
     )

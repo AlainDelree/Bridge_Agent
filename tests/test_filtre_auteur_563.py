@@ -73,7 +73,6 @@ def _executer_lister_issues(issues_brutes):
         nom="test_auteur_563",
         depot="exemple/depot-test",
         rep_travail=Path("/tmp/rep_test_auteur_563"),
-        topic_ntfy="test-topic",
         label="for-linux",
     )
 

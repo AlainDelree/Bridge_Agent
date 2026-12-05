@@ -286,8 +286,7 @@ que l'agent a vérifié lui-même. Si rien n'est visible pour l'utilisateur,
 le dire (« Aucun changement visible : améliorations internes »).
 
 **Interdit dans les notes** (elles sont publiques, lues sur la page de
-Release GitHub) : jeton, sujet ntfy, chemin propre aux PC d'Alain, adresse
-IP.
+Release GitHub) : jeton, chemin propre aux PC d'Alain, adresse IP.
 
 **Releases déjà publiées.** Cette issue ne les rattrape pas (Alain
 complète v14 d'Actualise à la main).
@@ -669,9 +668,8 @@ plus, première ligne = numéro de build. Rubriques, chacune omise si vide :
 « Nouveautés », « Corrections », « Sécurité et robustesse », « À savoir ».
 N'écrire que ce que disent les entrées de changelog ou ce qui a été
 vérifié ; si rien n'est visible pour l'utilisateur, le dire (« Aucun
-changement visible : améliorations internes »). Jamais de jeton, de sujet
-ntfy, de chemin propre aux PC d'Alain, ni d'adresse IP : ces notes sont
-publiques.
+changement visible : améliorations internes »). Jamais de jeton, de chemin
+propre aux PC d'Alain, ni d'adresse IP : ces notes sont publiques.
 
 ## Vérifier le résultat
 - `version.json` : numéro de build et SHA-256 de l'archive, recalculé et
