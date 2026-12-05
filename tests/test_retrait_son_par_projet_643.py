@@ -83,6 +83,10 @@ def test_get_config_tolere_conf_existant_avec_anciennes_cles():
 
 
 def test_post_config_ne_touche_pas_aux_anciennes_cles():
+    """TOPIC_NTFY a rejoint SCRIPT_BIP/TONALITE_BIP hors de CLES_EDITABLES
+    (issue #990, retrait de ntfy étape D) : LABEL sert ici de clé éditable
+    de référence pour vérifier que la soumission change bien ce qui doit
+    changer, sans toucher aux clés retirées."""
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         configs = tmp / "configs"
@@ -96,7 +100,8 @@ def test_post_config_ne_touche_pas_aux_anciennes_cles():
         try:
             with APP_FLASK.test_request_context(
                     "/config/chesscoach", method="POST",
-                    json={"TOPIC_NTFY": "nouveau-topic",
+                    json={"LABEL": "nouveau-label",
+                          "TOPIC_NTFY": "nouveau-topic",
                           "SCRIPT_BIP": "/tmp/devrait-etre-ignore.py",
                           "TONALITE_BIP": "9"}):
                 rep = projets.post_config("chesscoach")
@@ -107,14 +112,17 @@ def test_post_config_ne_touche_pas_aux_anciennes_cles():
         assert corps["succes"] is True
         apres = chemin.read_text(encoding="utf-8")
         # La clé éditable soumise a bien changé...
-        assert "TOPIC_NTFY = nouveau-topic" in apres
-        # ...mais les deux clés retirées de CLES_EDITABLES sont intactes
+        assert "LABEL = nouveau-label" in apres
+        # ...mais les trois clés retirées de CLES_EDITABLES sont intactes
         # (ni modifiées avec la nouvelle valeur soumise, ni supprimées).
         assert "bip_Cloche.py" in apres
         assert "TONALITE_BIP = 5" in apres
+        assert "TOPIC_NTFY = topic-test" in apres
         assert "devrait-etre-ignore" not in apres
         assert "TONALITE_BIP = 9" not in apres
+        assert "nouveau-topic" not in apres
         assert avant.count("SCRIPT_BIP") == apres.count("SCRIPT_BIP")
+        assert avant.count("TOPIC_NTFY") == apres.count("TOPIC_NTFY")
     return {"succes": corps["succes"]}
 
 

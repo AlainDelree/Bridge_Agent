@@ -90,6 +90,9 @@ def test_nouveau_projet_ecrire_conf_cree_en_600(tmp_path, monkeypatch, trace_iso
 # ─── 2. Réécriture ──────────────────────────────────────────────────────────
 
 def test_sauvegarder_conf_garde_600_apres_reecriture(tmp_path, monkeypatch, trace_isolee):
+    """TOPIC_NTFY n'est plus une clé éditable (issue #990, retrait de ntfy
+    étape D) : LABEL sert ici de clé éditable de référence. La ligne
+    TOPIC_NTFY résiduelle doit rester intacte après la réécriture."""
     monkeypatch.setattr(route_projets, "DOSSIER_SCRIPT", tmp_path)
     configs = tmp_path / "configs"
     configs.mkdir()
@@ -97,10 +100,12 @@ def test_sauvegarder_conf_garde_600_apres_reecriture(tmp_path, monkeypatch, trac
     chemin.write_text("NOM = projetx\nTOPIC_NTFY = ancien\n", encoding="utf-8")
     os.chmod(chemin, 0o600)
 
-    ok, _ = route_projets.sauvegarder_conf("projetx", {"TOPIC_NTFY": "nouveau"})
+    ok, _ = route_projets.sauvegarder_conf("projetx", {"LABEL": "nouveau"})
     assert ok
     assert _mode(chemin) == 0o600, oct(_mode(chemin))
-    assert "TOPIC_NTFY = nouveau" in chemin.read_text(encoding="utf-8")
+    contenu = chemin.read_text(encoding="utf-8")
+    assert "LABEL = nouveau" in contenu
+    assert "TOPIC_NTFY = ancien" in contenu
 
 
 def test_sauvegarder_conf_resserre_un_fichier_plus_ouvert(tmp_path, monkeypatch, trace_isolee):
@@ -115,7 +120,7 @@ def test_sauvegarder_conf_resserre_un_fichier_plus_ouvert(tmp_path, monkeypatch,
     chemin.write_text("NOM = projety\nTOPIC_NTFY = ancien\n", encoding="utf-8")
     os.chmod(chemin, 0o644)
 
-    ok, _ = route_projets.sauvegarder_conf("projety", {"TOPIC_NTFY": "nouveau"})
+    ok, _ = route_projets.sauvegarder_conf("projety", {"LABEL": "nouveau"})
     assert ok
     assert _mode(chemin) == 0o600, oct(_mode(chemin))
 

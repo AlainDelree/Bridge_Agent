@@ -157,6 +157,8 @@ def test_2_nouveau_conf_issue_toujours_supprime():
 
 
 def test_3_modification_onglet_configuration_conservee():
+    """TOPIC_NTFY n'est plus une clé éditable (issue #990, retrait de ntfy
+    étape D) : LABEL sert ici de clé éditable de référence."""
     with _TraceIsolee(), _ConfigsIsoles() as iso:
         chemin = iso.configs / "projetx.conf"
         chemin.write_text("NOM = projetx\nTOPIC_NTFY = ancien\n", encoding="utf-8")
@@ -164,14 +166,16 @@ def test_3_modification_onglet_configuration_conservee():
         instant_debut = time.time()
         empreinte_avant = (watcher._empreinte_configs(), instant_debut)
 
-        ok, _ = route_projets.sauvegarder_conf("projetx", {"TOPIC_NTFY": "nouveau"})
+        ok, _ = route_projets.sauvegarder_conf("projetx", {"LABEL": "nouveau"})
         assert ok
 
         watcher._restaurer_configs_modifies(2, empreinte_avant)
 
         contenu = chemin.read_text(encoding="utf-8")
-        assert "TOPIC_NTFY = nouveau" in contenu, \
+        assert "LABEL = nouveau" in contenu, \
             "l'enregistrement légitime depuis l'onglet Configuration ne doit pas être annulé"
+        assert "TOPIC_NTFY = ancien" in contenu, \
+            "une ligne TOPIC_NTFY résiduelle ne doit jamais être touchée par la sauvegarde"
     return {"conserve": True}
 
 

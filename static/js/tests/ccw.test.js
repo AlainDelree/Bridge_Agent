@@ -6,7 +6,6 @@ import assert from 'node:assert/strict';
 
 import {
   couleurEtatCcw,
-  libelleTopicCcw,
   afficherBoutonDemarrer,
   afficherBoutonArreter,
   selectionRestauree,
@@ -24,21 +23,6 @@ test('couleurEtatCcw : running → vert, stopped → rouge, autre → gris', () 
   assert.equal(couleurEtatCcw('stopped'), '#c0392b');
   assert.equal(couleurEtatCcw('inconnu'), '#888');
   assert.equal(couleurEtatCcw(undefined), '#888');
-});
-
-// ─── libelleTopicCcw ────────────────────────────────────────────────────────
-
-test('libelleTopicCcw : placeholder → avertissement à définir', () => {
-  assert.deepEqual(libelleTopicCcw('placeholder'), { texte: '⚠ à définir', couleur: '#e0a800' });
-});
-
-test('libelleTopicCcw : ok → renseigné', () => {
-  assert.deepEqual(libelleTopicCcw('ok'), { texte: '✓ renseigné', couleur: '#2e8b57' });
-});
-
-test('libelleTopicCcw : autre/absent → inconnu', () => {
-  assert.deepEqual(libelleTopicCcw(undefined), { texte: '? inconnu', couleur: '#888' });
-  assert.deepEqual(libelleTopicCcw('autre'), { texte: '? inconnu', couleur: '#888' });
 });
 
 // ─── afficherBoutonDemarrer / afficherBoutonArreter (issue #203) ───────────
@@ -70,9 +54,8 @@ test('selectionRestauree : repasse au placeholder si le projet a disparu', () =>
 // DOM minimal (pas de vrai navigateur) : trois éléments <input>/<select>
 // factices, seul .value compte pour cette fonction.
 
-test('ccwViderChampsFinalisation : vide topic + GH_TOKEN + OAUTH_TOKEN', () => {
+test('ccwViderChampsFinalisation : vide GH_TOKEN + OAUTH_TOKEN', () => {
   const champs = {
-    'ccw-fin-topic': { value: 'ancien-topic' },
     'ccw-fin-gh':    { value: 'ancien-gh-token' },
     'ccw-fin-oauth': { value: 'ancien-oauth-token' },
   };
@@ -80,7 +63,6 @@ test('ccwViderChampsFinalisation : vide topic + GH_TOKEN + OAUTH_TOKEN', () => {
   global.document = { getElementById: (id) => champs[id] };
   try {
     ccwViderChampsFinalisation();
-    assert.equal(champs['ccw-fin-topic'].value, '');
     assert.equal(champs['ccw-fin-gh'].value, '');
     assert.equal(champs['ccw-fin-oauth'].value, '');
   } finally {

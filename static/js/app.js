@@ -3859,7 +3859,7 @@ let npVerifNumero = 0;
 let npCouleurChoisie = '';
 
 function ouvrirNouveauProjet() {
-  ['np-nom', 'np-depot', 'np-rep', 'np-perimetre', 'np-topic'].forEach(id =>
+  ['np-nom', 'np-depot', 'np-rep', 'np-perimetre'].forEach(id =>
     document.getElementById(id).value = '');
   document.getElementById('np-creer-depot').checked = true;
   document.getElementById('np-creer-depot-ligne').style.display = 'none';
@@ -4166,7 +4166,7 @@ async function npCcwRafraichirCle(btn) {
 // un encart séparé, le projet reste utilisable normalement côté CCL. Renvoie
 // true/false pour que l'appelant sache s'il doit permettre une nouvelle
 // tentative (bloc de saisie laissé visible) ou non.
-async function npCcwBootstrap(nom, depot, topic, ghToken, oauthToken) {
+async function npCcwBootstrap(nom, depot, ghToken, oauthToken) {
   const box = document.getElementById('np-rappel-ccw');
   box.innerHTML = '<div class="titre">⏳ Projet CCW — génération des 2 issues…</div>';
   box.style.display = 'block';
@@ -4175,7 +4175,7 @@ async function npCcwBootstrap(nom, depot, topic, ghToken, oauthToken) {
     const rep = await fetch('/projet-ccw/bootstrap', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({nom, depot, topic, gh_token: ghToken, oauth_token: oauthToken}),
+      body: JSON.stringify({nom, depot, gh_token: ghToken, oauth_token: oauthToken}),
     });
     r = await rep.json();
   } catch (e) {
@@ -4208,7 +4208,7 @@ async function npCcwBootstrap(nom, depot, topic, ghToken, oauthToken) {
 // instructions — c'est SEULEMENT à partir d'ici que l'utilisateur peut créer
 // un token fine-grained valide (scopé sur un dépôt qui existe). Masque le
 // bloc « avant création » pour éviter toute confusion sur l'étape en cours.
-function npCcwAfficherPostBloc(nom, depot, topic) {
+function npCcwAfficherPostBloc(nom, depot) {
   document.getElementById('np-ccw-bloc').style.display = 'none';
   document.getElementById('np-ccw-post-depot').textContent = depot;
   document.getElementById('np-ccw-post-depot-2').textContent = depot;
@@ -4218,7 +4218,6 @@ function npCcwAfficherPostBloc(nom, depot, topic) {
   const post = document.getElementById('np-ccw-post-bloc');
   post.dataset.nom = nom;
   post.dataset.depot = depot;
-  post.dataset.topic = topic;
   post.style.display = 'block';
 }
 
@@ -4238,7 +4237,7 @@ async function npCcwFinaliser() {
   }
   const btn = document.getElementById('np-ccw-btn-finaliser');
   btn.disabled = true; btn.textContent = 'Finalisation…';
-  const ok = await npCcwBootstrap(post.dataset.nom, post.dataset.depot, post.dataset.topic, gh, oauth);
+  const ok = await npCcwBootstrap(post.dataset.nom, post.dataset.depot, gh, oauth);
   btn.disabled = false; btn.textContent = 'Finaliser le bootstrap CCW';
   if (ok) post.style.display = 'none';
 }
@@ -4255,18 +4254,12 @@ async function soumettreNouveauProjet() {
   document.getElementById('np-rappel-ccw').style.display = 'none';
   if (!nom) { npMsg('Un nom de projet est requis.', 'erreur'); return; }
 
-  // Validation stricte (client) de la case « Projet CCW » (issue #559,
-  // ordre corrigé par #560) : revérifiée aussi côté serveur
-  // (app/projet_ccw.py). Seul le topic est exigé ICI, à la création — les 2
-  // tokens ne sont PLUS demandés à ce stade (le dépôt n'existe pas encore,
-  // un token fine-grained ne peut pas y être scopé) : ils ne seront saisis
-  // qu'à l'étape 2, une fois le dépôt réellement créé (npCcwAfficherPostBloc).
+  // Case « Projet CCW » (issue #559, ordre corrigé par #560) : rien n'est
+  // exigé ICI, à la création — les 2 tokens ne sont PLUS demandés à ce
+  // stade (le dépôt n'existe pas encore, un token fine-grained ne peut pas
+  // y être scopé) : ils ne seront saisis qu'à l'étape 2, une fois le dépôt
+  // réellement créé (npCcwAfficherPostBloc).
   const ccwActif = document.getElementById('np-ccw').checked;
-  const ccwTopic = document.getElementById('np-topic').value.trim();
-  if (ccwActif && !ccwTopic) {
-    npMsg('« Projet CCW » coché : le topic ntfy est obligatoire.', 'erreur');
-    return;
-  }
 
   const btn = document.getElementById('np-creer');
   const avant = btn.textContent;
@@ -4277,7 +4270,6 @@ async function soumettreNouveauProjet() {
     depot:     document.getElementById('np-depot').value.trim(),
     rep:       document.getElementById('np-rep').value.trim(),
     perimetre: document.getElementById('np-perimetre').value.trim(),
-    topic:     document.getElementById('np-topic').value.trim(),
     couleur:   npCouleurChoisie,
     creer_depot_si_absent: document.getElementById('np-creer-depot').checked,
     public: document.getElementById('np-public').checked,
@@ -4346,7 +4338,7 @@ async function soumettreNouveauProjet() {
     // /projet-ccw/bootstrap directement ; l'appel réel n'a lieu qu'au clic
     // sur « Finaliser le bootstrap CCW » (npCcwFinaliser).
     if (ccwActif) {
-      npCcwAfficherPostBloc(res.nom, res.depot, ccwTopic);
+      npCcwAfficherPostBloc(res.nom, res.depot);
     }
     // Création réussie : on verrouille « Créer » (évite un double envoi) et on
     // renomme « Fermer » en « Terminé ».

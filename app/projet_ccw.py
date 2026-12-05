@@ -383,8 +383,8 @@ def bootstrap_projet_ccw():
     #560, corrigeant l'ordre du flux #559 — un token GitHub fine-grained ne
     peut être scopé que sur un dépôt qui existe déjà, ce qui exclut de le
     demander dans le même écran/submit que `POST /nouveau-projet`) : reçoit
-    {nom, depot, topic, gh_token, oauth_token} — les 3 premiers identiques à
-    ceux déjà validés/soumis à `/nouveau-projet`, pas resaisis.
+    {nom, depot, gh_token, oauth_token} — les 2 premiers identiques à ceux
+    déjà validés/soumis à `/nouveau-projet`, pas resaisis.
 
     Validation stricte (déjà faite côté client, revérifiée ici — jamais
     confiance seule au JS) : les 2 tokens sont obligatoires, et le dépôt
@@ -392,16 +392,20 @@ def bootstrap_projet_ccw():
     assumé (§4 de la conception #553, pas de mécanisme transactionnel) :
     si l'issue CCW échoue après que l'issue CCL a réussi, l'issue CCL reste
     (son numéro est renvoyé) — Alain peut réessayer manuellement le volet
-    CCW sans dupliquer le volet CCL."""
+    CCW sans dupliquer le volet CCL.
+
+    Un éventuel `topic` encore envoyé par un appelant (ancien cache de
+    l'interface) est silencieusement ignoré — plus exigé ni transmis aux
+    issues générées depuis le retrait de ntfy (issue #989 étape C, interface
+    nettoyée à l'étape D, #990)."""
     data        = request.json or {}
     nom         = (data.get("nom")   or "").strip()
     depot       = (data.get("depot") or "").strip()
-    topic       = (data.get("topic") or "").strip()
     gh_token    = data.get("gh_token")    or ""
     oauth_token = data.get("oauth_token") or ""
 
-    if not nom or not depot or not topic:
-        return jsonify(succes=False, erreur="nom/depot/topic requis (projet CCL non transmis correctement).")
+    if not nom or not depot:
+        return jsonify(succes=False, erreur="nom/depot requis (projet CCL non transmis correctement).")
     if not gh_token or not oauth_token:
         return jsonify(succes=False,
             erreur="Les deux tokens (GH_TOKEN et CLAUDE_CODE_OAUTH_TOKEN) sont requis pour « Projet CCW ».")

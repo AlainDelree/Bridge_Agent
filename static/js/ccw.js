@@ -118,13 +118,6 @@ export function couleurEtatCcw(etat) {
   return etat === 'running' ? '#2e8b57' : etat === 'stopped' ? '#c0392b' : '#888';
 }
 
-// Texte + couleur du statut du TOPIC_NTFY (colonne TOPIC_NTFY du tableau).
-export function libelleTopicCcw(topicStatut) {
-  if (topicStatut === 'placeholder') return { texte: '⚠ à définir', couleur: '#e0a800' };
-  if (topicStatut === 'ok') return { texte: '✓ renseigné', couleur: '#2e8b57' };
-  return { texte: '? inconnu', couleur: '#888' };
-}
-
 // Faut-il afficher le bouton « Démarrer » / « Arrêter » pour ce service, selon
 // son état courant (issue #203 : indépendants du bouton Redémarrer).
 export function afficherBoutonDemarrer(etat) { return etat !== 'running'; }
@@ -233,7 +226,6 @@ export function ccwOuvrirOnglet() {
 }
 
 function rendreLigneProjetCcw(p) {
-  const topic = libelleTopicCcw(p.topicStatut);
   return '<tr style="border-bottom:1px solid #f2f2f0;cursor:pointer"'
     + ' data-action="ccw-preselectionner" data-projet="' + dom.echapperHtml(p.projet) + '"'
     + ' title="Cliquer pour pré-sélectionner ce projet dans « Finaliser »">'
@@ -243,8 +235,6 @@ function rendreLigneProjetCcw(p) {
       + dom.echapperHtml(p.service) + '</td>'
     + '<td style="padding:8px 12px;font-size:13px;color:' + couleurEtatCcw(p.etat) + '">'
       + dom.echapperHtml(p.etat || '—') + '</td>'
-    + '<td style="padding:8px 12px;font-size:13px"><span style="color:' + topic.couleur + '">'
-      + topic.texte + '</span></td>'
     // Actions par ligne : « Redémarrer » (issue #180) toujours dispo, plus
     // « Démarrer » / « Arrêter » indépendants (issue #203) affichés selon
     // l'état — Démarrer seulement si stopped, Arrêter seulement si running,
@@ -312,14 +302,13 @@ export async function ccwChargerProjets() {
   }
 }
 
-// Remet à zéro les trois champs de la section « Finaliser » (topic + les deux
-// tokens) : après une soumission (succès ou échec, les tokens ne doivent
-// jamais rester affichés en clair) ou dès que le projet sélectionné change
-// (issue #666 — sinon un token resté affiché pour l'ancien projet pourrait
-// être posé par erreur sur le nouveau si Alain clique « Finaliser » sans
-// remarquer le changement).
+// Remet à zéro les deux champs de jeton de la section « Finaliser » : après
+// une soumission (succès ou échec, les tokens ne doivent jamais rester
+// affichés en clair) ou dès que le projet sélectionné change (issue #666 —
+// sinon un token resté affiché pour l'ancien projet pourrait être posé par
+// erreur sur le nouveau si Alain clique « Finaliser » sans remarquer le
+// changement).
 export function ccwViderChampsFinalisation() {
-  document.getElementById('ccw-fin-topic').value = '';
   document.getElementById('ccw-fin-gh').value    = '';
   document.getElementById('ccw-fin-oauth').value = '';
   ccwMajFormeJeton('ccw-fin-gh', 'ccw-fin-gh-forme', 'gh');
@@ -361,14 +350,14 @@ function ccwPreselectionnerProjet(nom) {
 }
 
 // Redémarre le service d'un projet CCW (issue #180) : simple « nssm restart »
-// sur le PC fixe, sans reposer topic ni tokens. Le bouton passé (btn) est
+// sur le PC fixe, sans reposer les tokens. Le bouton passé (btn) est
 // désactivé le temps de l'opération. Résultat affiché dans le bandeau + le
 // terminal communs.
 export async function ccwRedemarrerProjet(nom, btn) {
   if (!nom) return;
   const ok = await toasts.confirmer(
     'Redémarrer le service du projet « ' + nom + ' » ?\n\n'
-    + '(Redémarrage simple : ni le TOPIC_NTFY ni les tokens ne sont modifiés.)',
+    + '(Redémarrage simple : les tokens ne sont pas modifiés.)',
     { texteConfirmer: 'Redémarrer' });
   if (!ok) return;
   const labelInitial = btn ? btn.textContent : null;
@@ -504,7 +493,7 @@ async function ccwAjouterProjet() {
     const j = await api.post('/ccw/ajouter-projet', { nom: nom, depot: depot }, { silencieux: true });
     ccwAfficherSortie(j.sortie);
     if (j.succes) {
-      ccwMessage('ccw-message', 'Projet « ' + nom + ' » ajouté. Finalisez-le ci-dessous (TOPIC_NTFY + tokens).', 'succes');
+      ccwMessage('ccw-message', 'Projet « ' + nom + ' » ajouté. Finalisez-le ci-dessous (tokens).', 'succes');
       ccwChargerProjets();
     } else {
       ccwMessage('ccw-message', j.erreur || 'Échec de la création.', 'erreur');
@@ -518,7 +507,6 @@ async function ccwAjouterProjet() {
 
 async function ccwFinaliserProjet() {
   const nom   = document.getElementById('ccw-fin-nom').value.trim();
-  const topic = document.getElementById('ccw-fin-topic').value.trim();
   const gh    = document.getElementById('ccw-fin-gh').value;
   const oauth = document.getElementById('ccw-fin-oauth').value;
   if (!nom) {
@@ -559,16 +547,16 @@ async function ccwFinaliserProjet() {
   if (controleGh) rappelForme += '\nGH_TOKEN : ' + libelleFormeJeton(controleGh);
   if (controleOauth) rappelForme += '\nCLAUDE_CODE_OAUTH_TOKEN : ' + libelleFormeJeton(controleOauth);
   const ok = await toasts.confirmer(
-    'Finaliser « ' + nom + ' » : écrire TOPIC_NTFY et poser ' + quoiToken
+    'Finaliser « ' + nom + ' » : poser ' + quoiToken
     + ' sur le service, puis le redémarrer ?' + rappelForme,
     { texteConfirmer: 'Finaliser' });
   if (!ok) return;
   ccwOccupe('ccw-btn-finaliser', true, 'Finalisation…');
-  ccwMessage('ccw-message', 'Finalisation en cours (topic + tokens + redémarrage du service)…', '');
+  ccwMessage('ccw-message', 'Finalisation en cours (tokens + redémarrage du service)…', '');
   ccwAfficherSortie('');
   try {
     const j = await api.post('/ccw/finaliser-projet',
-      { nom: nom, topic: topic,
+      { nom: nom,
         gh_token: controleGh ? controleGh.valeurNettoyee : gh,
         oauth_token: controleOauth ? controleOauth.valeurNettoyee : oauth }, { silencieux: true });
     ccwAfficherSortie(j.sortie);
@@ -579,7 +567,7 @@ async function ccwFinaliserProjet() {
     } else {
       ccwMessage('ccw-message', j.erreur || 'Échec de la finalisation.', 'erreur');
     }
-    // Effacer topic + tokens dès la réponse reçue (ne pas les laisser affichés).
+    // Effacer les tokens dès la réponse reçue (ne pas les laisser affichés).
     ccwViderChampsFinalisation();
     ccwChargerProjets();
   } catch (e) {
@@ -613,8 +601,8 @@ function ccwAfficherResumeTousServices(resultats) {
 // « Poser ce jeton Claude sur tous les services CCW » (issue #743, point 3) :
 // une seule saisie du jeton Claude, appliquée à chaque service CCW-Watcher*
 // connu, en conservant le jeton GitHub propre à chacun — en RÉUTILISANT la
-// route /ccw/finaliser-projet existante (sans gh_token ni topic, reconduits/
-// ignorés côté serveur, voir ccw_finaliser_projet), un appel SÉQUENTIEL par
+// route /ccw/finaliser-projet existante (sans gh_token, reconduit côté
+// serveur, voir ccw_finaliser_projet), un appel SÉQUENTIEL par
 // service (jamais de redémarrages concurrents sur le PC fixe). Un service
 // occupé (point 4 : réutilise resumeProjetMonitoring, déjà en mémoire côté
 // app.js — aucun fetch réseau supplémentaire) est sauté et signalé dans le
@@ -680,7 +668,7 @@ async function ccwPoserTokenTousLesServices() {
     }
     try {
       const j = await api.post('/ccw/finaliser-projet',
-        { nom: etape.projet, topic: '', oauth_token: oauthNettoye }, { silencieux: true });
+        { nom: etape.projet, oauth_token: oauthNettoye }, { silencieux: true });
       if (j.succes && !j.avertissement) {
         resultats.push({ projet: etape.projet, statut: 'OK', detail: '' });
       } else if (j.avertissement) {

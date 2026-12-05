@@ -14,8 +14,10 @@ Couvre :
   `TOPIC_NTFY` écrite dans le `.conf` généré (issue #989, retrait de ntfy
   étape C — le paramètre `topic` reste accepté pour compatibilité des
   appelants, mais n'est plus écrit) ;
-- `app.projets.sauvegarder_conf` (route `POST /config/<projet>`) accepte une
-  valeur `TOPIC_NTFY` vide sans erreur.
+- `app.projets.sauvegarder_conf` (route `POST /config/<projet>`) : depuis le
+  retrait de ntfy étape D (issue #990), TOPIC_NTFY n'est plus une clé
+  éditable — une ligne résiduelle dans un `.conf` existant est préservée
+  telle quelle, jamais réécrite, même si le client la soumet encore.
 
 Exécution :  python3 -m pytest tests/test_topic_ntfy_facultatif_667.py
 """
@@ -163,7 +165,10 @@ def test_ecrire_conf_defaut_vide():
     assert sig.parameters["topic"].default == ""
 
 
-def test_sauvegarder_conf_topic_vide_sans_erreur(tmp_path, monkeypatch):
+def test_sauvegarder_conf_topic_existant_preserve_sans_erreur(tmp_path, monkeypatch):
+    """TOPIC_NTFY n'est plus une clé éditable (issue #990, retrait de ntfy
+    étape D) : la soumettre (même vide) ne lève aucune erreur mais n'a
+    aucun effet — la ligne résiduelle du .conf est laissée telle quelle."""
     configs = tmp_path / "configs"
     configs.mkdir()
     chemin = configs / "projettest667.conf"
@@ -176,8 +181,7 @@ def test_sauvegarder_conf_topic_vide_sans_erreur(tmp_path, monkeypatch):
     ok, msg = projets.sauvegarder_conf("projettest667", {"TOPIC_NTFY": ""})
     assert ok is True
     contenu = chemin.read_text(encoding="utf-8")
-    assert "ancien-topic" not in contenu
-    assert "TOPIC_NTFY = " in contenu
+    assert "TOPIC_NTFY = ancien-topic" in contenu
 
 
 def main() -> int:

@@ -264,7 +264,6 @@ export async function chargerConfig() {
 
     majChampConfig('config-readonly', construireResumeIdentite(cfg), 'innerHTML');
 
-    majChampConfig('conf-TOPIC_NTFY', cfg.topic_ntfy || '');
     majChampConfig('conf-LABEL', cfg.label || 'for-linux');
     majChampConfig('conf-INTERVALLE', cfg.intervalle || 10);
     majChampConfig('conf-MAX_ESSAIS', cfg.max_essais || 3);
@@ -456,7 +455,6 @@ async function preparerAudit() {
 async function sauvegarderConfig(relancer) {
   const nom = document.getElementById('projet').value;
   const data = {
-    TOPIC_NTFY:        document.getElementById('conf-TOPIC_NTFY').value,
     LABEL:             document.getElementById('conf-LABEL').value,
     INTERVALLE:        document.getElementById('conf-INTERVALLE').value,
     MAX_ESSAIS:        document.getElementById('conf-MAX_ESSAIS').value,

@@ -38,7 +38,7 @@ MODELE_DEFAUT_GLOBAL = "claude-sonnet-5"
 # Clés modifiables via l'interface (les autres : NOM, DEPOT, REP_TRAVAIL,
 # PERIMETRE, CMD_BACKUP se changent à la main dans le .conf).
 CLES_EDITABLES = {
-    "TOPIC_NTFY", "LABEL", "INTERVALLE", "MAX_ESSAIS",
+    "LABEL", "INTERVALLE", "MAX_ESSAIS",
     "TIMEOUT_CLAUDE", "LOG_TAILLE_MAX_MO", "LOG_ARCHIVES",
     "MODELE_CCL", "MOT_DE_PASSE", "FICHIER_CONTEXTE", "COULEUR",
     "DELAI_INACTIVITE_MIN", "MAX_WRITE_PARALLELE", "AGENT",
@@ -179,7 +179,6 @@ def get_config(nom_projet):
         rep_travail    = str(cfg.rep_travail),
         perimetre      = cfg.perimetre,
         cmd_backup     = cfg.cmd_backup,
-        topic_ntfy     = cfg.topic_ntfy,
         label          = cfg.label,
         intervalle     = cfg.intervalle,
         max_essais     = cfg.max_essais,
