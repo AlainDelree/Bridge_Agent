@@ -148,20 +148,18 @@ export async function relancerSequentiellement(projets, lancerUnProjet) {
   }
 }
 
-// État des 3 cases « 🔔 Notifications » du panneau, dérivé des labels réels de
-// l'issue sélectionnée (correctif anomalie #4, issue #633) : une case cochée
+// État de la case « 🔔 Notifications » du panneau, dérivé du label réel de
+// l'issue sélectionnée (correctif anomalie #4, issue #633) : la case cochée
 // reflète directement — et SEULEMENT — la présence du label GitHub
 // correspondant, quel que soit le chemin par lequel l'issue est arrivée dans
 // le store (chargement initial, ↻, creation_issue, debut_issue, fin_issue —
 // voir le correctif de chargerTimingProjet dans resultats.js, qui garantit que
-// ces labels restent à jour). `nomsLabels` : labels déjà normalisés en
+// ce label reste à jour). `nomsLabels` : labels déjà normalisés en
 // minuscules (voir rendrePanneauLateralActions).
 export function etatsCasesNotif(nomsLabels) {
   const labels = nomsLabels || [];
   return {
     notif_pc: labels.includes('notif_pc'),
-    notif_gsm: labels.includes('notif_gsm'),
-    notif_tous: labels.includes('notif_tous'),
   };
 }
 
@@ -669,8 +667,6 @@ function rendrePanneauLateralActions() {
     html += '<div class="pl-notifs">'
           + '<div class="pl-notifs-titre">🔔 Notifications</div>'
           + rendreCheckboxNotif(nom, numero, 'notif_pc',   'Bureau', etatsNotif.notif_pc)
-          + rendreCheckboxNotif(nom, numero, 'notif_gsm',  'GSM',    etatsNotif.notif_gsm)
-          + rendreCheckboxNotif(nom, numero, 'notif_tous', 'Tous',   etatsNotif.notif_tous)
           + '<div id="pl-notif-erreur" class="pl-notif-erreur"></div>'
           + '</div>';
   }

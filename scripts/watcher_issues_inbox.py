@@ -196,7 +196,7 @@ DOSSIER_SCRIPT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(DOSSIER_SCRIPT))
 
 from watcher import (charger_config, lire_conf, est_titre_chef,  # noqa: E402
-                     LABEL_NOTIF_PC, LABEL_NOTIF_GSM, LABEL_NOTIF_TOUS,
+                     LABEL_NOTIF_PC,
                      LABEL_SANS_REDACTEUR,  # (issue #647)
                      LABEL_SANS_COMPLEXITE, complexite_reconnue,  # (issue #844)
                      LABEL_INTERACTIF,  # (étude #888, étape 1 — issue #900)
@@ -1189,7 +1189,7 @@ def _traiter_relance(cfg: ConfigInbox, champs: dict):
 LABELS_RE = re.compile(r"^\s*\|\s*LABELS\s*\|([^|]*)\|", re.IGNORECASE | re.MULTILINE)
 
 
-LABELS_NOTIF = {LABEL_NOTIF_PC, LABEL_NOTIF_GSM, LABEL_NOTIF_TOUS}
+LABELS_NOTIF = {LABEL_NOTIF_PC}
 
 
 def construire_labels(champs: dict) -> str:
@@ -1204,8 +1204,8 @@ def construire_labels(champs: dict) -> str:
         if extra not in labels:
             labels.append(extra)
     # Label de notification par défaut (issue #490) : notif_pc, sauf si le
-    # champ LABELS demande déjà explicitement notif_gsm/notif_tous (miroir du
-    # comportement le plus courant côté formulaire, app/issues.py::construire_labels).
+    # champ LABELS le demande déjà explicitement (miroir du comportement le
+    # plus courant côté formulaire, app/issues.py::construire_labels).
     if not (LABELS_NOTIF & set(labels)):
         labels.append(LABEL_NOTIF_PC)
     # Label « sans-redacteur » (issue #647) : posé UNIQUEMENT quand REDACTEUR

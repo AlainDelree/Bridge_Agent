@@ -16,33 +16,27 @@ import {
 } from '../panneau_lateral.js';
 import { api } from '../socle/api.js';
 
-test('etatsCasesNotif : aucun label → les 3 cases décochées', () => {
+test('etatsCasesNotif : aucun label → la case décochée', () => {
   assert.deepEqual(etatsCasesNotif([]), {
-    notif_pc: false, notif_gsm: false, notif_tous: false,
+    notif_pc: false,
   });
 });
 
-test('etatsCasesNotif : liste absente (undefined) → les 3 cases décochées', () => {
+test('etatsCasesNotif : liste absente (undefined) → la case décochée', () => {
   assert.deepEqual(etatsCasesNotif(undefined), {
-    notif_pc: false, notif_gsm: false, notif_tous: false,
+    notif_pc: false,
   });
 });
 
 test('etatsCasesNotif : notif_pc seul (cas relecture_bridge #77)', () => {
   assert.deepEqual(etatsCasesNotif(['for-linux', 'mode_write', 'notif_pc']), {
-    notif_pc: true, notif_gsm: false, notif_tous: false,
+    notif_pc: true,
   });
 });
 
-test('etatsCasesNotif : les 3 labels présents → les 3 cases cochées', () => {
-  assert.deepEqual(etatsCasesNotif(['notif_pc', 'notif_gsm', 'notif_tous']), {
-    notif_pc: true, notif_gsm: true, notif_tous: true,
-  });
-});
-
-test('etatsCasesNotif : labels sans rapport n\'affectent aucune case', () => {
+test('etatsCasesNotif : labels sans rapport n\'affectent pas la case', () => {
   assert.deepEqual(etatsCasesNotif(['for-windows', 'done', 'needs-human']), {
-    notif_pc: false, notif_gsm: false, notif_tous: false,
+    notif_pc: false,
   });
 });
 

@@ -5,11 +5,6 @@ placeholder imposé, plus d'exigence de validation).
 Couvre :
 - `watcher.CHAMPS_REQUIS` ne contient plus `TOPIC_NTFY` ;
 - `watcher.charger_config` accepte un `.conf` sans ligne `TOPIC_NTFY` ;
-- `watcher.Config.url_ntfy` renvoie `""` (pas une URL invalide
-  `https://ntfy.sh/`) quand `topic_ntfy` est vide/absent ;
-- `notifications.notifier_ntfy` avec une `url_ntfy` vide ne tente AUCUNE
-  requête réseau (`subprocess.run` jamais appelé) et ne journalise rien en
-  `error`/`warning` ;
 - `nouveau_projet.creer_projet`/`ecrire_conf` : plus aucune ligne
   `TOPIC_NTFY` écrite dans le `.conf` généré (issue #989, retrait de ntfy
   étape C — le paramètre `topic` reste accepté pour compatibilité des
@@ -29,7 +24,6 @@ from pathlib import Path
 RACINE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RACINE))
 
-import notifications  # noqa: E402
 import nouveau_projet as np_cli  # noqa: E402
 import watcher as w  # noqa: E402
 import app.projets as projets  # noqa: E402
@@ -54,48 +48,6 @@ def test_charger_config_sans_topic_ntfy_ne_leve_pas(tmp_path):
     chemin = _ecrire_conf_sans_topic(tmp_path, "sanstopic", tmp_path / "rep")
     cfg = w.charger_config(chemin)
     assert cfg.topic_ntfy == ""
-    assert cfg.url_ntfy == ""
-
-
-def test_url_ntfy_vide_si_topic_vide():
-    cfg = w.Config(nom="x", depot="a/b", rep_travail=Path("/tmp/x"), topic_ntfy="")
-    assert cfg.url_ntfy == ""
-
-
-def test_url_ntfy_construite_si_topic_present():
-    cfg = w.Config(nom="x", depot="a/b", rep_travail=Path("/tmp/x"), topic_ntfy="mon-topic")
-    assert cfg.url_ntfy == "https://ntfy.sh/mon-topic"
-
-
-def test_notifier_ntfy_url_vide_naccede_jamais_au_reseau(monkeypatch):
-    appels = []
-    monkeypatch.setattr(notifications.subprocess, "run",
-                        lambda *a, **k: appels.append((a, k)))
-    erreurs = []
-    monkeypatch.setattr(notifications._log_defaut, "error",
-                        lambda *a, **k: erreurs.append((a, k)))
-    monkeypatch.setattr(notifications._log_defaut, "warning",
-                        lambda *a, **k: erreurs.append((a, k)))
-    notifications.notifier_ntfy("", "titre", "message")
-    assert appels == []
-    assert erreurs == []
-
-
-def test_notifier_dispatch_url_vide_transmise_telle_quelle(monkeypatch):
-    """notifications.notifier() — dispatch complet (bip/bureau/ntfy) — avec
-    le label notif_gsm actif transmet l'url_ntfy vide telle quelle à
-    notifier_ntfy (dispatch inchangé) ; c'est à notifier_ntfy lui-même de
-    sauter l'envoi (testé isolément ci-dessus par
-    test_notifier_ntfy_url_vide_naccede_jamais_au_reseau)."""
-    appels_ntfy = []
-    monkeypatch.setattr(notifications, "notifier_ntfy",
-                        lambda url_ntfy, *a, **k: appels_ntfy.append(url_ntfy))
-    monkeypatch.setattr(notifications, "bip", lambda *a, **k: None)
-    notifications.notifier(
-        ["notif_gsm"], "projet-test", "", RACINE / "scripts" / "traitement_fin.py",
-        titre="t", message="m",
-    )
-    assert appels_ntfy == [""]
 
 
 def test_ecrire_conf_topic_vide_reste_vide(tmp_path, monkeypatch):

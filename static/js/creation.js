@@ -1488,7 +1488,7 @@ function viderFormulaire(cacherMsg=true) {
 // notif_pc est coché par défaut au premier usage. Si Alain le décoche, ce
 // choix est mémorisé (localStorage) et respecté aux ouvertures suivantes,
 // jusqu'à ce qu'il le recoche. Cohérent avec le pattern des autres clés
-// « bridge_* » de l'interface. notif_gsm / notif_tous ne sont pas concernés.
+// « bridge_* » de l'interface.
 //
 // Depuis l'issue #652, la lecture/écriture passe par la brique persistance du
 // socle (import direct), et non plus par window.Bridge.persistance : notif_pc

@@ -1615,13 +1615,11 @@ def _etiquette_calibration(mode: str) -> str:
     (maj_calibration_timeout) que historique_durees.json (enregistrer_duree)."""
     return {MODE_ECRITURE: "write", MODE_LECTURE_ACTIVE: "scratch"}.get(mode, "read")
 
-# Labels de notification (opt-in, cumulatifs avec le bip). Depuis l'issue #187,
-# le dispatch concret selon ces labels vit dans notifications.py (module partagé
-# avec new_issue.py) ; ces constantes restent ici comme contrat documentaire du
-# protocole bridge (valeurs miroir de notifications.LABEL_NOTIF_*).
+# Label de notification (opt-in, cumulatif avec le bip). Depuis l'issue #187,
+# le dispatch concret selon ce label vit dans notifications.py (module partagé
+# avec new_issue.py) ; cette constante reste ici comme contrat documentaire du
+# protocole bridge (valeur miroir de notifications.LABEL_NOTIF_PC).
 LABEL_NOTIF_PC   = "notif_pc"     # bip + notify-send (bulle bureau locale)
-LABEL_NOTIF_GSM  = "notif_gsm"    # bip + ntfy (push téléphone)
-LABEL_NOTIF_TOUS = "notif_tous"   # bip + notify-send + ntfy
 
 PRIORITES_CRITIQUES = {"haute", "critique"}
 
@@ -1696,22 +1694,12 @@ class Config:
     fichier_contexte: str  = ""    # fichier de contexte projet injecté dans le prompt (chemin relatif au rep_travail ou absolu ; vide = aucun)
     couleur: str           = ""    # couleur d'accent du projet dans l'interface (hex #RRGGBB ; vide = repli map fixe/hash côté frontend)
     perimetre_dynamique: bool = False  # périmètre fourni par l'issue (REPO_CIBLE) plutôt que figé dans le .conf — outil d'audit multi-dépôts (issue #125)
-    notifier_local: bool   = True  # ce watcher émet-il lui-même bip/notify-send/ntfy à la fin d'une issue (issue #187) ? True = comportement historique. Mettre à False sur le PC CCW (et éventuellement CCL) pour laisser new_issue.py notifier de façon centralisée sur le ThinkPad, sans doublon.
+    notifier_local: bool   = True  # ce watcher émet-il lui-même bip/notify-send à la fin d'une issue (issue #187) ? True = comportement historique. Mettre à False sur le PC CCW (et éventuellement CCL) pour laisser new_issue.py notifier de façon centralisée sur le ThinkPad, sans doublon.
     delai_inactivite_min: int = 20  # auto-extinction : minutes sans aucune issue traitable avant que le watcher ne s'arrête proprement (issue #200). 0 = désactivé (le watcher tourne indéfiniment, comportement historique).
     libelle_agent: str     = ""    # libellé de l'agent affiché dans l'ACK (ex. "agent Linux", "agent Windows") — vide = déduit automatiquement de la plateforme (issue #239)
     max_write_parallele: int = 2   # parallélisation mode_write via git worktrees (issue #337) : nombre max de tâches mode_write concurrentes, effectivement appliqué (déjà plafonné à 4, issue #568). 1 = comportement séquentiel historique (aucun worktree, aucun thread). 0 = désactivé (identique à 1).
     max_write_parallele_brut: int = 2  # valeur MAX_WRITE_PARALLELE telle que lue dans le .conf, AVANT plafonnement (issue #568) — sert uniquement à détecter et signaler un dépassement manuel à chaque cycle ; ne jamais l'utiliser pour piloter la parallélisation elle-même (voir max_write_parallele).
     seuil_alerte_worktrees: int = 3  # alerte accumulation de worktrees (issue #432) : au-delà de ce nombre de worktrees secondaires actifs (hors REP_TRAVAIL), un log.warning est émis à chaque cycle — le nettoyage (merge + git worktree remove + git branch -d) reste manuel, cf. WORKTREES.md.
-
-    @property
-    def url_ntfy(self) -> str:
-        """URL ntfy complète, ou chaîne vide si TOPIC_NTFY n'est pas renseigné
-        (champ facultatif depuis l'issue #667) — signale l'absence de
-        notification configurée plutôt qu'une URL invalide comme
-        'https://ntfy.sh/'."""
-        if not self.topic_ntfy:
-            return ""
-        return f"https://ntfy.sh/{self.topic_ntfy}"
 
     @property
     def fichier_log(self) -> Path:
@@ -1984,11 +1972,11 @@ def verifier_labels_demarrage(cfg: Config):
 # ─── Utilitaires ──────────────────────────────────────────────────────────────
 
 # ─── Notifications ─────────────────────────────────────────────────────────────
-# Depuis l'issue #187, la logique concrète des canaux (bip, notify-send, ntfy)
-# vit dans notifications.py, partagé avec new_issue.py. Les fonctions ci-dessous
+# Depuis l'issue #187, la logique concrète des canaux (bip, notify-send) vit
+# dans notifications.py, partagé avec new_issue.py. Les fonctions ci-dessous
 # sont des ENVELOPPES minces qui délèguent à ce module en injectant les valeurs
-# du CFG courant (nom, url_ntfy, script_bip) et le logger du watcher. Les sites
-# d'appel existants (succès/échec/alerte critique) restent inchangés.
+# du CFG courant (nom, script_bip) et le logger du watcher. Les sites d'appel
+# existants (succès/échec/alerte critique) restent inchangés.
 
 def bip(fois=1, numero=None):
     """Bip sonore via le script PARTAGÉ (scripts/traitement_fin.py) — depuis
@@ -2004,8 +1992,8 @@ def bip(fois=1, numero=None):
 def notifier_fin_sse(numero):
     """POST direct vers /notifier-fin-issue (issue #352), appelé à CHAQUE fin
     d'issue (succès ou échec définitif), DÉCOUPLÉ des labels notif_* : à la
-    différence de notifier() ci-dessous (bip/notify-send/ntfy, opt-in par
-    label), le rafraîchissement SSE de l'onglet Résultats doit être universel.
+    différence de notifier() ci-dessous (bip/notify-send, opt-in par label),
+    le rafraîchissement SSE de l'onglet Résultats doit être universel.
     Best-effort, timeout court, échec silencieux — voir
     traitement_fin.notifier_fin_issue."""
     traitement_fin.notifier_fin_issue(CFG.nom, numero)
@@ -2025,12 +2013,8 @@ def notifier_bureau(titre: str, message: str, urgence: str = "normal"):
     """Bulle de notification bureau via notify-send (voir notifications.py)."""
     notifications.notifier_bureau(CFG.nom, titre, message, urgence, log=log)
 
-def notifier_ntfy(titre: str, message: str, priorite: str = "default"):
-    """Notification push ntfy sur le topic du projet (voir notifications.py)."""
-    notifications.notifier_ntfy(CFG.url_ntfy, titre, message, priorite, log=log)
-
 def notifier(labels: list[str], titre: str, message: str,
-             urgence_bureau: str = "normal", priorite_ntfy: str = "default",
+             urgence_bureau: str = "normal",
              fois_bip: int = 1, numero=None):
     """Dispatch de notification selon les labels de l'issue.
 
@@ -2049,9 +2033,9 @@ def notifier(labels: list[str], titre: str, message: str,
     if not CFG.notifier_local:
         return
     notifications.notifier(
-        labels, CFG.nom, CFG.url_ntfy, SCRIPT_BIP_PARTAGE,
+        labels, CFG.nom, SCRIPT_BIP_PARTAGE,
         titre, message,
-        urgence_bureau=urgence_bureau, priorite_ntfy=priorite_ntfy,
+        urgence_bureau=urgence_bureau,
         fois_bip=fois_bip, numero=numero, log=log,
     )
 
@@ -2064,7 +2048,6 @@ def alerte_critique(numero, titre, tentative, labels: list[str]):
         titre=f"⚠️ {CFG.nom} #{numero} — alerte critique",
         message=f"Tentative {tentative} échouée : {titre}\nNouvelle tentative dans {CFG.intervalle}s.",
         urgence_bureau="critical",
-        priorite_ntfy="high",
         fois_bip=3,  # 3 bips pour l'alerte critique (au lieu du bip simple par défaut)
         numero=numero,
     )
@@ -3024,7 +3007,6 @@ def _comparer_listes_label(issues_completes: list[dict]) -> None:
                 titre=f"⚠️ {CFG.nom} — recherche filtrée GitHub incomplète",
                 message=msg,
                 urgence_bureau="normal",
-                priorite_ntfy="default",
             )
         _defaut_filtre_label_actif = True
     else:
@@ -4563,7 +4545,6 @@ def _traiter_creation_projet_ccw(numero: int, body: str, labels: list[str], dry_
             titre=f"❌ {CFG.nom} #{numero} — bootstrap CCW échoué",
             message=message,
             urgence_bureau="critical",
-            priorite_ntfy="high",
             numero=numero,
         )
         notifier_fin_sse(numero)
@@ -4722,7 +4703,6 @@ def _traiter_creation_projet_ccw(numero: int, body: str, labels: list[str], dry_
             titre=f"⚠️ {CFG.nom} #{numero} — bootstrap CCW résultat non posté",
             message=f"Service CCW « {nom_projet} » créé, mais le commentaire de résultat a échoué (réseau).",
             urgence_bureau="critical",
-            priorite_ntfy="high",
             numero=numero,
         )
         _issues_en_cours_retirer(numero)
@@ -4735,7 +4715,6 @@ def _traiter_creation_projet_ccw(numero: int, body: str, labels: list[str], dry_
         titre=f"✅ {CFG.nom} #{numero} — service CCW « {nom_projet} » créé",
         message=f"Bootstrap automatique terminé pour le projet {nom_projet}.",
         urgence_bureau="normal",
-        priorite_ntfy="default",
         numero=numero,
     )
     notifier_fin_sse(numero)
@@ -9861,7 +9840,6 @@ def _verifier_violation_scratch(numero: int, titre: str, labels: list[str],
         titre=f"❌ {CFG.nom} #{numero} — lecture active : écriture hors scratch",
         message=f"'{titre}' : écriture détectée hors scratch en lecture active, projet restauré.",
         urgence_bureau="critical",
-        priorite_ntfy="high",
         numero=numero,
     )
     notifier_fin_sse(numero)
@@ -9917,7 +9895,6 @@ def _verifier_violation_outil(numero: int, titre: str, labels: list[str], mode: 
         titre=f"❌ {CFG.nom} #{numero} — écriture dans le code de l'outil (lecture seule)",
         message=f"'{titre}' : écriture détectée dans le dossier du projet (lecture seule), restauré.",
         urgence_bureau="critical",
-        priorite_ntfy="high",
         numero=numero,
     )
     notifier_fin_sse(numero)
@@ -10132,7 +10109,6 @@ def _finaliser_succes(numero: int, titre: str, body: str, labels: list[str], mod
                      f"(réseau) — mis en attente, sera republié dès le retour du "
                      f"réseau."),
             urgence_bureau="critical",
-            priorite_ntfy="high",
             numero=numero,
         )
         if mode == MODE_ECRITURE:
@@ -10202,7 +10178,6 @@ def _finaliser_succes(numero: int, titre: str, body: str, labels: list[str], mod
         titre=f"✅ {CFG.nom} #{numero} — traitée",
         message=f"'{titre}' traitée avec succès.",
         urgence_bureau="normal",
-        priorite_ntfy="default",
         numero=numero,
     )
     notifier_fin_sse(numero)
@@ -10314,7 +10289,6 @@ def _gerer_erreur_bloquante(numero: int, titre: str, body: str, labels: list[str
         titre=f"❌ {CFG.nom} #{numero} — erreur bloquante ({cause})",
         message=f"'{titre}' arrêtée : erreur bloquante détectée ({cause}).",
         urgence_bureau="critical",
-        priorite_ntfy="high",
         numero=numero,
     )
     notifier_fin_sse(numero)
@@ -10390,7 +10364,6 @@ def _gerer_tentative_anormalement_rapide(numero: int, titre: str, body: str, lab
         titre=f"❌ {CFG.nom} #{numero} — tentative anormalement rapide",
         message=f"'{titre}' arrêtée : tentative échouée en {duree_tentative:.1f}s (problème d'environnement probable).",
         urgence_bureau="critical",
-        priorite_ntfy="high",
         numero=numero,
     )
     notifier_fin_sse(numero)
@@ -10465,7 +10438,6 @@ def _gerer_verdict_illisible_avec_commits(numero: int, titre: str, body: str, la
         titre=f"⚠️ {CFG.nom} #{numero} — verdict illisible, travail probable",
         message=f"'{titre}' arrêtée : verdict illisible mais {len(commits)} commit(s) déjà présents au-delà de la sauvegarde.",
         urgence_bureau="critical",
-        priorite_ntfy="high",
         numero=numero,
     )
     notifier_fin_sse(numero)
@@ -10604,7 +10576,6 @@ def _gerer_abandon_max_essais(numero: int, titre: str, body: str, labels: list[s
         titre=f"❌ {CFG.nom} #{numero} — échec définitif",
         message=f"'{titre}' abandonnée après {CFG.max_essais} tentatives.\nDernière erreur : {sortie[:200]}",
         urgence_bureau="critical",
-        priorite_ntfy="high",
         numero=numero,
     )
     notifier_fin_sse(numero)

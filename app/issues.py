@@ -27,7 +27,7 @@ from app.auth import login_requis  # noqa: F401 (exporté pour l'enregistrement 
 # entre le calcul du watcher et celui du badge (issues #91 et #106).
 from watcher import (est_titre_chef, deduire_type_issue, PAUSE_ENTRE_TENTATIVES,
                      _est_depot_git, LABEL_ECRITURE, LABEL_SCRATCH,
-                     LABEL_NOTIF_PC, LABEL_NOTIF_GSM, LABEL_NOTIF_TOUS,
+                     LABEL_NOTIF_PC,
                      LABEL_ECHEC, extraire_complexite,
                      LABEL_SANS_COMPLEXITE, complexite_reconnue,  # (issue #844)
                      NIVEAUX_COMPLEXITE,  # sélecteur de complexité web (issue #848)
@@ -350,9 +350,9 @@ _LABEL_INTROUVABLE_RE = re.compile(r"could not add label: '([^']+)' not found")
 #   incident (#785/#786) : `mode_scratch` manquait du dépôt, silencieusement
 #   omis par cette fonction, et l'agent a travaillé une heure en lecture seule
 #   sur une tâche qui exigeait d'écrire.
-# Tous les autres labels posés à la création (bridge, notif_pc/notif_gsm/
-# notif_tous, sans-redacteur) ne pilotent qu'un affichage ou une notification
-# — jamais le traitement — et restent omis en best-effort comme avant (#648).
+# Tous les autres labels posés à la création (bridge, notif_pc,
+# sans-redacteur) ne pilotent qu'un affichage ou une notification — jamais
+# le traitement — et restent omis en best-effort comme avant (#648).
 # needs-human/done/agent-claude/agent-vibe ne sont eux jamais demandés À LA
 # CRÉATION (posés plus tard par watcher.fermer_issue()) : absents de cette
 # liste faute d'y transiter jamais par ce chemin.
@@ -1742,16 +1742,16 @@ def annuler_issue(nom_projet, numero):
         return jsonify(succes=False, message=str(e))
 
 
-# ─── Toggle des labels de notification depuis le panneau flottant (issue #384) ─
-# Les labels notif_pc/notif_gsm/notif_tous peuvent être modifiés en cours de
-# traitement — le watcher les relit au moment de la clôture (voir LABEL_NOTIF_*
-# dans watcher.py). Cette route permet de les basculer sans passer par GitHub.
+# ─── Toggle du label de notification depuis le panneau flottant (issue #384) ─
+# Le label notif_pc peut être modifié en cours de traitement — le watcher le
+# relit au moment de la clôture (voir LABEL_NOTIF_PC dans watcher.py). Cette
+# route permet de le basculer sans passer par GitHub.
 # Whitelist STRICTE : aucun autre label ne peut être posé/retiré via cette route.
-LABELS_NOTIF_AUTORISES = {LABEL_NOTIF_PC, LABEL_NOTIF_GSM, LABEL_NOTIF_TOUS}
+LABELS_NOTIF_AUTORISES = {LABEL_NOTIF_PC}
 
 
 def modifier_label_notif():
-    """Pose ou retire un label de notification (notif_pc/notif_gsm/notif_tous)
+    """Pose ou retire le label de notification (notif_pc)
     sur une issue GitHub, depuis le panneau flottant d'actions.
 
     Paramètres JSON : projet, numero, label, actif (bool). Retourne

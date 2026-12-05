@@ -55,7 +55,7 @@ Deux détections par issue surveillée, à chaque cycle :
       - succès           : issue fermée + label `done`      (watcher.fermer_issue) ;
       - échec définitif  : label `needs-human` posé, issue restée ouverte
                            (watcher, abandon non-critique après N tentatives).
-    → bip/bulle/ntfy selon les labels notif_* de l'issue (comme avant #624) +
+    → bip/bulle selon le label notif_* de l'issue (comme avant #624) +
     SSE `fin_issue` sur /stream (dans tous les cas, décorrélé des labels
     notif_* — même principe que watcher.py::notifier_fin_sse). L'issue est
     RETIRÉE de la liste surveillée dès cette transition détectée.
@@ -83,13 +83,13 @@ bridge (des deux labels), quelle que soit `BRIDGE_NOTIF_SCOPE`. Seul
 
 Anti-doublon (issue #187, point 4 ; portée du BIP seule depuis #693)
 ----------------------------------------------------------------------
-Ce poller et watcher.py peuvent tous deux notifier (bip/bulle/ntfy). Pour
+Ce poller et watcher.py peuvent tous deux notifier (bip/bulle). Pour
 éviter qu'Alain reçoive deux fois le même signal, deux réglages se combinent :
   • côté watcher : `NOTIFIER_LOCAL = false` dans le .conf coupe la notification
     locale du watcher (à poser sur le PC CCW, et sur CCL si l'on bascule en
     centralisation complète) ;
   • côté poller  : la portée `BRIDGE_NOTIF_SCOPE` restreint désormais
-    UNIQUEMENT le bip/bulle/ntfy effectivement émis par ce poller
+    UNIQUEMENT le bip/bulle effectivement émis par ce poller
     (`_bip_dans_la_portee()`, appelée dans `_traiter_transition`) —
     `for-windows` par défaut : uniquement les issues CCW, celles justement
     invisibles à Alain aujourd'hui. La SURVEILLANCE (liste + SSE) n'est plus
@@ -112,10 +112,10 @@ Garde-fous conservés (issue #624)
     SANS notifier (ligne de base) — pas de salve pour des transitions anciennes ;
   • filtre de récence : une transition terminale n'est notifiée que si son
     horodatage tombe dans les `BRIDGE_NOTIF_RECENCE_MIN` dernières minutes ;
-  • labels notif_* lus au moment de la détection (pas figés à l'ajout à la
-    liste) : Alain peut ajouter `notif_pc`/`notif_gsm` sur GitHub à tout moment
-    tant que l'issue est surveillée et recevra bien la notification à sa
-    fermeture (issue #187, point 5).
+  • label notif_* lu au moment de la détection (pas figé à l'ajout à la
+    liste) : Alain peut ajouter `notif_pc` sur GitHub à tout moment tant que
+    l'issue est surveillée et recevra bien la notification à sa fermeture
+    (issue #187, point 5).
 """
 
 import json
@@ -269,7 +269,7 @@ def _labels_scope() -> list[str]:
 
 
 def _bip_dans_la_portee(labels: list[str]) -> bool:
-    """Cette issue a-t-elle le droit de déclencher un BIP/bulle/ntfy depuis CE
+    """Cette issue a-t-elle le droit de déclencher un BIP/bulle depuis CE
     poller (anti-doublon, issue #624 ; portée réduite au seul bip par #693) ?
     Ancienne logique de `_dans_la_portee()` avant #693 — la SURVEILLANCE
     (liste + SSE) couvre désormais toujours les deux labels, mais le bip reste
@@ -369,8 +369,8 @@ def _balayage_initial() -> None:
 
 def _notifier_transition(cfg, numero: int, titre: str, labels: list[str],
                           type_transition: str) -> None:
-    """Déclenche `notifications.notifier()` (bip/bulle/ntfy, opt-in via les
-    labels notif_*) pour la transition détectée. `labels` : labels COURANTS de
+    """Déclenche `notifications.notifier()` (bip/bulle, opt-in via le
+    label notif_*) pour la transition détectée. `labels` : labels COURANTS de
     l'issue, lus par l'appelant au moment de la détection — pas figés à l'ajout
     à la liste surveillée (issue #187, point 5 : notif_* ajouté en cours de
     route est bien pris en compte).
@@ -381,18 +381,18 @@ def _notifier_transition(cfg, numero: int, titre: str, labels: list[str],
     `traitement_fin.py::son_a_jouer()` résout à partir de `numero` ci-dessous."""
     if type_transition == LABEL_DONE:
         notifications.notifier(
-            labels, cfg.nom, cfg.url_ntfy, SCRIPT_BIP_PARTAGE,
+            labels, cfg.nom, SCRIPT_BIP_PARTAGE,
             titre=f"✅ {cfg.nom} #{numero} — traitée",
             message=f"'{titre}' traitée avec succès.",
-            urgence_bureau="normal", priorite_ntfy="default",
+            urgence_bureau="normal",
             numero=numero,
         )
     else:  # needs-human
         notifications.notifier(
-            labels, cfg.nom, cfg.url_ntfy, SCRIPT_BIP_PARTAGE,
+            labels, cfg.nom, SCRIPT_BIP_PARTAGE,
             titre=f"❌ {cfg.nom} #{numero} — échec définitif",
             message=f"'{titre}' — intervention humaine requise.",
-            urgence_bureau="critical", priorite_ntfy="high",
+            urgence_bureau="critical",
             numero=numero,
         )
 
