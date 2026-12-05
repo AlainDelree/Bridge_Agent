@@ -128,6 +128,21 @@ construction modifié ici — à traiter séparément si le besoin se confirme
 (risque réduit en pratique : Alain est présent et peut intervenir
 pendant la session).
 
+## Détection de cet environnement dans les tests (issue #987)
+
+`tests/conftest.py` (`environnement_agent_sec026()`, `skip_si_agent_sec026`,
+`path_sans_wrapper_git_sec026()`) : seul point partagé de détection de cet
+environnement pour les tests, fondé sur les deux éléments réels posés
+ci-dessus (`GH_CONFIG_DIR` vide, PATH commençant par un dossier
+`git_wrapper_sans_push`). Un test qui prépend sa PROPRE copie du wrapper
+(ex. chemin d'un worktree) doit nettoyer le PATH reçu avec
+`path_sans_wrapper_git_sec026()` avant de le faire : sans ce nettoyage,
+superposer deux copies du wrapper crée une boucle d'exec infinie entre
+elles pour toute commande non-push. Un test dont le succès dépend d'un
+VRAI `git push` réussi (impossible pour un agent, même vers un dépôt
+local) doit s'ignorer avec `@skip_si_agent_sec026` plutôt que de chercher
+à le contourner.
+
 ## Essai réel de lancement (point impératif de l'issue #981)
 
 Un appel `claude --print --dangerously-skip-permissions` minimal, avec

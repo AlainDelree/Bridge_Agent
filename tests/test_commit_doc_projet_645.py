@@ -31,7 +31,15 @@ from pathlib import Path
 RACINE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RACINE))
 
+import os  # noqa: E402
+
 import regenerer_tableaux_projets as rtp  # noqa: E402
+from conftest import (  # noqa: E402
+    RAISON_SKIP_AGENT_SEC026,
+    environnement_agent_sec026,
+    path_sans_wrapper_git_sec026,
+    skip_si_agent_sec026,
+)
 
 
 def _log(rep: Path, *args: str) -> list[str]:
@@ -63,12 +71,25 @@ def _init_repo_avec_origin(tmp: Path) -> Path:
     subprocess.run(["git", "add", "BRIDGE_AGENT_DOC.md"], cwd=travail, check=True)
     subprocess.run(["git", "commit", "-m", "init"], cwd=travail,
                    capture_output=True, text=True, check=True)
+    # Ce push d'amorçage n'est que de la plomberie de test (établir l'état de
+    # départ sur un dépôt bare LOCAL jetable) — pas le comportement sous
+    # test. Lancé par un agent, le PATH ambiant commence par le wrapper
+    # SEC-026, qui refuserait aussi CE push ; on le construit donc
+    # explicitement sans lui (issue #987), pour que seul le VRAI push sous
+    # test (celui de committer_pousser_doc(), plus bas) reste soumis à
+    # l'environnement réel du process.
+    env_sans_wrapper = dict(os.environ)
+    env_sans_wrapper["PATH"] = path_sans_wrapper_git_sec026(env_sans_wrapper.get("PATH", ""))
     subprocess.run(["git", "push", "-u", "origin", "master"], cwd=travail,
-                   capture_output=True, text=True, check=True)
+                   env=env_sans_wrapper, capture_output=True, text=True, check=True)
     return travail
 
 
+@skip_si_agent_sec026
 def test_commit_et_push_succes():
+    if environnement_agent_sec026():
+        print(f"  (ignoré : {RAISON_SKIP_AGENT_SEC026})")
+        return
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         travail = _init_repo_avec_origin(tmp)

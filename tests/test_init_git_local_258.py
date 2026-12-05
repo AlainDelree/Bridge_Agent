@@ -31,6 +31,7 @@ sys.path.insert(0, str(RACINE))
 
 import nouveau_projet as np  # noqa: E402
 from garde_fou_faux_executables import verifier_faux_executables_actifs  # noqa: E402
+from conftest import path_sans_wrapper_git_sec026  # noqa: E402
 
 DEPOT_INEXISTANT = "AlainDelree/depot-de-test-258-inexistant"
 
@@ -212,8 +213,17 @@ def test_timeout_git_ne_fait_pas_echouer_la_creation():
         bin_dir = Path(tmp) / "bin"
         bin_dir.mkdir()
         faux_git = bin_dir / "git"
-        vrai_git = subprocess.run(["which", "git"], capture_output=True,
-                                  text=True).stdout.strip()
+        # PATH nettoyé du wrapper SEC-026 avant de chercher le « vrai » git
+        # (issue #987) : lancé par un agent, le PATH ambiant commence déjà
+        # par ce wrapper — `which git` y résoudrait sinon le WRAPPER, pas le
+        # vrai binaire, et faux_git finirait par le rappeler en boucle
+        # infinie pour toute commande (init, add, commit…) non-push, chacun
+        # ignorant seulement son propre dossier pour chercher « le vrai ».
+        env_sans_wrapper = dict(os.environ)
+        env_sans_wrapper["PATH"] = path_sans_wrapper_git_sec026(
+            env_sans_wrapper.get("PATH", ""))
+        vrai_git = subprocess.run(["which", "git"], env=env_sans_wrapper,
+                                  capture_output=True, text=True).stdout.strip()
         faux_git.write_text(
             "#!/bin/bash\n"
             'if [ "$1" = "push" ]; then\n'

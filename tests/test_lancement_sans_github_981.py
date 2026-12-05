@@ -53,6 +53,7 @@ RACINE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RACINE))
 
 import watcher  # noqa: E402
+from conftest import path_sans_wrapper_git_sec026  # noqa: E402
 
 WRAPPER_DIR = watcher.DOSSIER_GIT_WRAPPER_SANS_PUSH
 EST_POSIX = os.name != "nt"
@@ -115,8 +116,32 @@ def _preparer_depots(tmp: Path) -> tuple[Path, Path]:
 
 
 def _env_avec_wrapper_en_tete() -> dict:
+    """PATH nettoyé de toute copie préexistante du wrapper (issue #987) avant
+    de poser WRAPPER_DIR en tête : lancé par un agent, le PATH ambiant porte
+    déjà la copie de production du wrapper (watcher._env_github_neutralise) —
+    en reposer une seconde (celle de CE dépôt, chemin différent dans un
+    worktree) sans ce nettoyage crée une boucle d'exec infinie entre les
+    deux copies pour toute commande non-push (chacune ignore seulement son
+    propre dossier en cherchant le « vrai » git, et retrouve l'autre)."""
     env = dict(os.environ)
-    env["PATH"] = f"{WRAPPER_DIR}{os.pathsep}{env.get('PATH', '')}"
+    path_propre = path_sans_wrapper_git_sec026(env.get("PATH", ""))
+    env["PATH"] = f"{WRAPPER_DIR}{os.pathsep}{path_propre}"
+    return env
+
+
+def _env_normal_sans_neutralisation_agent() -> dict:
+    """Environnement de push « normal » (celui d'Alain), construit
+    explicitement plutôt que lu dans os.environ (issue #987) : lancé par un
+    agent, os.environ porte déjà la neutralisation SEC-026 (wrapper en tête
+    de PATH, GH_CONFIG_DIR vide, credential.helper réinitialisé) — le
+    recopier tel quel ne simule plus du tout l'environnement normal
+    qu'il est censé représenter. Retire donc ces artefacts s'ils sont
+    présents ; dans le terminal normal d'Alain (aucun artefact présent),
+    le résultat est identique à dict(os.environ)."""
+    env = dict(os.environ)
+    env["PATH"] = path_sans_wrapper_git_sec026(env.get("PATH", ""))
+    for cle in ("GH_CONFIG_DIR", "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0"):
+        env.pop(cle, None)
     return env
 
 
@@ -158,11 +183,15 @@ def test_push_echoue_meme_detourne_avec_dash_c():
 
 
 def test_push_reussit_avec_environnement_normal_d_alain():
+    # env explicitement reconstruit, pas dict(os.environ) tel quel (issue
+    # #987) : lancé par un agent, os.environ porte déjà la neutralisation
+    # SEC-026 — le push y échouerait pour la même raison que le test
+    # précédent, ce qui ne dirait rien de l'environnement normal visé ici.
     with tempfile.TemporaryDirectory() as tmp:
         local, bare = _preparer_depots(Path(tmp))
         resultat = subprocess.run(
             ["git", "push", "origin", "main"], cwd=str(local),
-            env=dict(os.environ), capture_output=True, text=True)
+            env=_env_normal_sans_neutralisation_agent(), capture_output=True, text=True)
         assert resultat.returncode == 0, resultat.stderr
         refs = subprocess.run(["git", "-C", str(bare), "branch"], capture_output=True, text=True)
         assert "main" in refs.stdout

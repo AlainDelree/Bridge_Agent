@@ -37,6 +37,8 @@ import tempfile
 from pathlib import Path
 from unittest import mock
 
+import pytest
+
 RACINE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RACINE))
 
@@ -53,6 +55,18 @@ APP_FLASK = flask.Flask(__name__)
 # dépôt (#738), pas sur la résolution de l'identifiant (voir
 # tests/test_identite_859.py) : on fige donc le compte à "AlainDelree" pour
 # rester déterministe, sans dépendre de `gh` ni du réseau.
+
+
+@pytest.fixture(autouse=True)
+def _compte_github_fige():
+    """Sous pytest, chaque test_* est appelé directement par le collecteur
+    — le mock.patch.object posé par main() (plus bas, pour l'exécution
+    directe `python3 tests/test_...py`) ne s'applique jamais à ce chemin
+    (issue #987) : sans ce fixture, compte_github() retombe sur la vraie
+    résolution (fichier local ou `gh`), introuvable pour un agent (SEC-026,
+    GH_CONFIG_DIR vide) — faux échec sans rapport avec la CASSE testée ici."""
+    with mock.patch.object(np.identite, "compte_github", return_value="AlainDelree"):
+        yield
 
 
 # ─── casse_proposee / depot_defaut / rep_defaut ──────────────────────────────
