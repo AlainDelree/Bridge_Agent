@@ -42,26 +42,26 @@ Claude Chat → crée une issue → GitHub → watcher.py détecte → CCL/CCW e
      depuis configs/*.conf — issue #571 ; ne pas éditer cette zone à la main,
      lancer `python3 regenerer_tableaux_projets.py` après toute création/suppression
      manuelle de projet) -->
-| Nom | Dépôt GitHub | Répertoire de travail CCL | Topic ntfy | Couleur |
-|-----|-------------|--------------------------|------------|---------|
-| `actualise` | AlainDelree/Actualise | ~/Actualise | (conf local) | `#009DD6` |
-| `actualise_ccw` | AlainDelree/Actualise | C:\CCW\actualise | (lecture CCW) | `#00FFDD` |
-| `alchess` | AlainDelree/AlChess | ~/NicLink | (conf local) | `#00D68F` |
-| `annuairetoken` | AlainDelree/Annuairetoken | ~/AnnuaireToken | (conf local) | `#FFE4CC` |
-| `apiselect` | AlainDelree/ApiSelect | ~/ApiSelect | (conf local) | `#FFD429` |
-| `bloc_score` | AlainDelree/Bloc_score | ~/Bloc_score | (conf local) | `#FF8595` |
-| `bridge_agent` | AlainDelree/Bridge_Agent | ~/Bridge_Agent | (conf local) | `#EB0000` |
-| `chesscoach` | AlainDelree/Chesscoach | ~/ChessCoach | (conf local) | `#BB00FF` |
-| `diagnostique_programme` | AlainDelree/Diagnostique_Programme | ~/Diagnostique_Programme | (conf local) | `#FC00A8` |
-| `ecole` | AlainDelree/Ecole | ~/Ecole | (conf local) | `#767676` |
-| `ff_galerie` | AlainDelree/FF_Galerie | ~/FF_Galerie | (conf local) | `#767676` |
-| `gestionmail` | AlainDelree/GestionMail | ~/GestionMail | (conf local) | `#3B45A0` |
-| `relecture_bridge` | AlainDelree/Relecture_Bridge | ~/Relecture_Bridge | (conf local) | `#CCFF00` |
-| `rummikub` | AlainDelree/Rummikub | ~/Rummikub | (conf local) | `#ADFF8F` |
-| `rummikub_ccw` | AlainDelree/Rummikub | C:\CCW\rummikub | (lecture CCW) | `#3DD8FF` |
-| `scrabble` | AlainDelree/Scrabble | ~/Scrabble | (conf local) | `#7AFFFF` |
-| `scrabble_ccw` | AlainDelree/Scrabble | C:\CCW\scrabble | (lecture CCW) | `#767676` |
-| `testvibe` | AlainDelree/Testvibe | ~/Testvibe | (conf local) | `#CCDDFF` |
+| Nom | Dépôt GitHub | Répertoire de travail CCL | Couleur |
+|-----|-------------|--------------------------|---------|
+| `actualise` | AlainDelree/Actualise | ~/Actualise | `#009DD6` |
+| `actualise_ccw` | AlainDelree/Actualise | C:\CCW\actualise | `#00FFDD` |
+| `alchess` | AlainDelree/AlChess | ~/NicLink | `#00D68F` |
+| `annuairetoken` | AlainDelree/Annuairetoken | ~/AnnuaireToken | `#FFE4CC` |
+| `apiselect` | AlainDelree/ApiSelect | ~/ApiSelect | `#FFD429` |
+| `bloc_score` | AlainDelree/Bloc_score | ~/Bloc_score | `#FF8595` |
+| `bridge_agent` | AlainDelree/Bridge_Agent | ~/Bridge_Agent | `#EB0000` |
+| `chesscoach` | AlainDelree/Chesscoach | ~/ChessCoach | `#BB00FF` |
+| `diagnostique_programme` | AlainDelree/Diagnostique_Programme | ~/Diagnostique_Programme | `#FC00A8` |
+| `ecole` | AlainDelree/Ecole | ~/Ecole | `#767676` |
+| `ff_galerie` | AlainDelree/FF_Galerie | ~/FF_Galerie | `#767676` |
+| `gestionmail` | AlainDelree/GestionMail | ~/GestionMail | `#3B45A0` |
+| `relecture_bridge` | AlainDelree/Relecture_Bridge | ~/Relecture_Bridge | `#CCFF00` |
+| `rummikub` | AlainDelree/Rummikub | ~/Rummikub | `#ADFF8F` |
+| `rummikub_ccw` | AlainDelree/Rummikub | C:\CCW\rummikub | `#3DD8FF` |
+| `scrabble` | AlainDelree/Scrabble | ~/Scrabble | `#7AFFFF` |
+| `scrabble_ccw` | AlainDelree/Scrabble | C:\CCW\scrabble | `#767676` |
+| `testvibe` | AlainDelree/Testvibe | ~/Testvibe | `#CCDDFF` |
 <!-- FIN:TABLEAU_PROJETS_ACTIFS -->
 
 Chaque projet a son propre watcher (`watcher.py --config configs/<nom>.conf`)
@@ -1411,7 +1411,7 @@ estimation que celle déjà affichée, sans dupliquer ce calcul.
 
 ---
 
-*Dernière mise à jour : 4 décembre 2026 — issue #981 (SEC-026), agent
+*Dernière mise à jour : 5 décembre 2026 — issue #981 (SEC-026), agent
 Linux lancé sans accès GitHub et refus technique du `git push` : §5 (mode
 écriture) et nouveau §8.4 décrivent ce qui est désormais appliqué
 techniquement (environnement nettoyé — jetons, config `gh`, aide

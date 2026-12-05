@@ -39,9 +39,9 @@ DOC_FIXTURE = """# BRIDGE_AGENT_DOC
 
 <!-- DEBUT:TABLEAU_PROJETS_ACTIFS (généré automatiquement par regenerer_tableaux_projets.py
      depuis configs/*.conf) -->
-| Nom | Dépôt GitHub | Répertoire de travail CCL | Topic ntfy | Couleur |
-|-----|-------------|--------------------------|------------|---------|
-| `existant` | AlainDelree/Existant | ~/Existant | (conf local) | `#123456` |
+| Nom | Dépôt GitHub | Répertoire de travail CCL | Couleur |
+|-----|-------------|--------------------------|---------|
+| `existant` | AlainDelree/Existant | ~/Existant | `#123456` |
 <!-- FIN:TABLEAU_PROJETS_ACTIFS -->
 
 ## 7. Périmètre par projet

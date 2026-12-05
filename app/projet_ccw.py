@@ -215,13 +215,15 @@ def _corps_issue_ccl(nom: str, depot: str, numero_ccw: int | None) -> str:
     return f"{entete}\n\n{corps}"
 
 
-def _corps_issue_ccw(nom: str, depot: str, topic: str,
+def _corps_issue_ccw(nom: str, depot: str,
                       gh_chiffre: str, oauth_chiffre: str, numero_ccl: int) -> str:
     # Format EXACT attendu par watcher.py::extraire_champs_creation /
-    # creation_demandee (BRIDGE_AGENT_DOC.md §16.6) — six champs, dont les 4
+    # creation_demandee (BRIDGE_AGENT_DOC.md §16.6) — cinq champs, dont les 3
     # premiers après COMPLEXITE forment le bloc CREATION_*, séparé du reste
     # de l'en-tête standard par une ligne vide (même mise en page que
     # l'issue de test réelle #557, déjà traitée avec succès par #556).
+    # Plus de CREATION_TOPIC_NTFY (issue #989, retrait de ntfy étape C) —
+    # watcher.py ne le lit plus.
     from app.issues import formater_entete
     entete = formater_entete("écriture", "normale", 600, "bridge_agent",
                               complexite="normal")
@@ -229,7 +231,6 @@ def _corps_issue_ccw(nom: str, depot: str, topic: str,
         "| CREATION              | oui |",
         f"| CREATION_NOM_PROJET   | {nom} |",
         f"| CREATION_DEPOT        | {depot} |",
-        f"| CREATION_TOPIC_NTFY   | {topic} |",
         f"| CREATION_GH_TOKEN     | {gh_chiffre} |",
         f"| CREATION_OAUTH_TOKEN  | {oauth_chiffre} |",
     ])
@@ -441,7 +442,7 @@ def bootstrap_projet_ccw():
     # 2. Issue CCW (canal unifié for-windows) — porte le bootstrap réel.
     res_ccw = _creer_issue_gh(cfg_ba, _titre_issue_ccw(nom),
                                "bridge,for-windows,mode_write",
-                               _corps_issue_ccw(nom, depot, topic, gh_chiffre, oauth_chiffre,
+                               _corps_issue_ccw(nom, depot, gh_chiffre, oauth_chiffre,
                                                  res_ccl["numero"]))
     if not res_ccw["succes"]:
         return jsonify(succes=False,

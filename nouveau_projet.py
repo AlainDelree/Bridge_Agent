@@ -293,14 +293,18 @@ def ecrire_conf(nom: str, depot: str, rep: str, perimetre: str,
     Enregistre aussi cette création dans `etat_configs_legitimes` (issue
     #724) : si une issue mode_write tourne en ce moment dans un AUTRE
     projet, le garde-fou #318 de watcher.py ne doit pas supprimer ce .conf
-    tout neuf en fin de traitement."""
+    tout neuf en fin de traitement.
+
+    `topic` (issue #989, retrait de ntfy étape C) : conservé dans la
+    signature uniquement pour la compatibilité des appelants existants
+    (route Flask, anciens appels) — plus écrit dans le `.conf`, aucune
+    ligne `TOPIC_NTFY` n'est générée."""
     chemin = DOSSIER_CONFIGS / f"{nom}.conf"
     contenu = GABARIT_CONF.format(
         nom=nom,
         depot=depot,
         rep_travail=rep,
         perimetre=perimetre,
-        topic_ntfy=topic,
         couleur=couleur,
         modele_ccl=MODELE_CCL_DEFAUT,
     )
@@ -803,7 +807,6 @@ def etape_repertoire(nom_saisi: str) -> tuple[str, str]:
 
 def etape_conf(nom: str, depot: str, rep: str, perimetre: str) -> Path:
     titre("4. Fichier configs/<nom>.conf")
-    topic = demander("Topic ntfy (facultatif — laisser vide pour désactiver les notifications ntfy)", "")
     # Couleur d'accent : proposer la première libre par défaut, laisser choisir
     # parmi les couleurs non encore utilisées (issue #121).
     couleur = etape_couleur()
@@ -813,7 +816,6 @@ def etape_conf(nom: str, depot: str, rep: str, perimetre: str) -> Path:
         depot=depot,
         rep_travail=rep,
         perimetre=perimetre,
-        topic_ntfy=topic,
         couleur=couleur,
         modele_ccl=MODELE_CCL_DEFAUT,
     )
@@ -999,12 +1001,6 @@ REP_TRAVAIL = {rep_travail}
 
 # ─── Périmètre CCL (dossiers autorisés, séparés par des virgules) ─────────────
 PERIMETRE   = {perimetre}
-
-# ─── Notifications push ntfy (facultatif ; vide = désactivées, issue #667) ────
-# Topic ntfy dédié à ce projet. Laisser vide : aucune notification ntfy n'est
-# envoyée (ni erreur journalisée). Renseignable à tout moment via l'onglet
-# Configuration pour activer ce canal.
-TOPIC_NTFY  = {topic_ntfy}
 
 # ─── Sauvegarde avant modification (mode écriture) ────────────────────────────
 CMD_BACKUP  = git add -A && git commit -m "avant-<description>" --allow-empty

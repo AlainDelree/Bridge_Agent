@@ -4131,13 +4131,14 @@ def valider_sous_dossier(rep_travail: Path, sous_dossier: str) -> tuple[bool, st
 #   | CREATION | oui |                — déclencheur (toute autre valeur/absence ignore ce champ)
 #   | CREATION_NOM_PROJET | <nom> |   — passé tel quel à ajouter_projet_ccw.ps1 -NomProjet
 #   | CREATION_DEPOT | owner/repo |   — passé tel quel à ajouter_projet_ccw.ps1 -Depot
-#   | CREATION_TOPIC_NTFY | <topic> | — passé tel quel dans le fichier de valeurs (TOPIC_NTFY=)
 #   | CREATION_GH_TOKEN | <base64> |        — token GH_TOKEN chiffré (voir dechiffrer_token_bootstrap)
 #   | CREATION_OAUTH_TOKEN | <base64> |     — token CLAUDE_CODE_OAUTH_TOKEN chiffré (idem)
+# CREATION_TOPIC_NTFY (issue #989, retrait de ntfy étape C) : plus lu ici —
+# une ancienne issue qui porte encore ce champ reste traitable, il est
+# simplement ignoré (absent de CHAMPS_CREATION).
 CHAMPS_CREATION = (
     "CREATION_NOM_PROJET",
     "CREATION_DEPOT",
-    "CREATION_TOPIC_NTFY",
     "CREATION_GH_TOKEN",
     "CREATION_OAUTH_TOKEN",
 )
@@ -4504,14 +4505,16 @@ def dechiffrer_token_bootstrap(valeur_base64: str, chemin_cle_privee: Path) -> s
             except OSError:
                 pass
 
-def _ecrire_fichier_valeurs_creation(topic: str, gh_token: str, oauth_token: str) -> Path:
+def _ecrire_fichier_valeurs_creation(gh_token: str, oauth_token: str) -> Path:
     """Écrit le fichier temporaire « clé=valeur » consommé par
     `finaliser_projet_ccw_auto.ps1 -FichierValeurs` (issue #556) — MÊME
     format, vérifié par lecture du script avant d'écrire ce code, que celui
-    déjà produit par `app/ccw.py` (`ccw_finaliser_projet`) : trois lignes
-    `TOPIC_NTFY=`/`GH_TOKEN=`/`CLAUDE_CODE_OAUTH_TOKEN=`, UTF-8, AUCUN espace
-    autour du `=` (`Lire-ValeurFichier` côté PowerShell ne rogne que la CLÉ,
-    pas la valeur — un espace après `=` finirait dans le token). Permissions
+    déjà produit par `app/ccw.py` (`ccw_finaliser_projet`) : deux lignes
+    `GH_TOKEN=`/`CLAUDE_CODE_OAUTH_TOKEN=` (plus de `TOPIC_NTFY=`, retiré en
+    #989 étape C — le script PowerShell, rendu tolérant à son absence dès
+    l'étape B, ne la lit de toute façon pas), UTF-8, AUCUN espace autour du
+    `=` (`Lire-ValeurFichier` côté PowerShell ne rogne que la CLÉ, pas la
+    valeur — un espace après `=` finirait dans le token). Permissions
     restreintes en best-effort (0600 ; sans effet réel sous NTFS/Windows,
     seulement sous POSIX — CCW reste protégé par les ACL du dossier temp
     utilisateur). Suppression laissée à l'appelant (finally, comme ccw.py)."""
@@ -4521,7 +4524,6 @@ def _ecrire_fichier_valeurs_creation(topic: str, gh_token: str, oauth_token: str
     except OSError:
         pass
     with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(f"TOPIC_NTFY={topic}\n")
         f.write(f"GH_TOKEN={gh_token}\n")
         f.write(f"CLAUDE_CODE_OAUTH_TOKEN={oauth_token}\n")
     return Path(chemin)
@@ -4578,7 +4580,6 @@ def _traiter_creation_projet_ccw(numero: int, body: str, labels: list[str], dry_
     champs = extraire_champs_creation(body)
     nom_projet    = champs["CREATION_NOM_PROJET"]
     depot         = champs["CREATION_DEPOT"]
-    topic_ntfy    = champs["CREATION_TOPIC_NTFY"]
     gh_chiffre    = champs["CREATION_GH_TOKEN"]
     oauth_chiffre = champs["CREATION_OAUTH_TOKEN"]
 
@@ -4671,7 +4672,7 @@ def _traiter_creation_projet_ccw(numero: int, body: str, labels: list[str], dry_
         return
 
     log.info(f"  Issue #{numero} : finaliser_projet_ccw_auto.ps1 -NomProjet {nom_projet}…")
-    chemin_valeurs = _ecrire_fichier_valeurs_creation(topic_ntfy, gh_token, oauth_token)
+    chemin_valeurs = _ecrire_fichier_valeurs_creation(gh_token, oauth_token)
     try:
         res_finaliser = subprocess.run(
             ["powershell", "-ExecutionPolicy", "Bypass", "-File", str(script_finaliser),

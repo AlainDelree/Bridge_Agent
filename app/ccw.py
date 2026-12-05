@@ -557,7 +557,7 @@ def ccw_ajouter_projet():
 
 
 def ccw_finaliser_projet():
-    """Finalise un projet : TOPIC_NTFY + tokens, via finaliser_projet_ccw_auto.ps1.
+    """Finalise un projet : tokens, via finaliser_projet_ccw_auto.ps1.
 
     Les tokens ne transitent JAMAIS en argument : ils sont écrits dans un fichier
     temporaire 0600 poussé sur le PC fixe via scp, lu côté PC par le script
@@ -569,10 +569,16 @@ def ccw_finaliser_projet():
     valeurs ; mettre_a_jour_tokens_ccw.ps1 lit alors sa valeur ACTUELLE dans
     l'environnement du service (nssm get) et la reconduit telle quelle, au
     lieu de l'effacer (nssm set … AppEnvironmentExtra REMPLACE toute la
-    valeur). Comportement inchangé quand les deux tokens sont fournis."""
+    valeur). Comportement inchangé quand les deux tokens sont fournis.
+
+    Issue #989 (retrait de ntfy, étape C) : le fichier de valeurs ne porte
+    plus de ligne `TOPIC_NTFY=` (le script PowerShell, rendu tolérant à son
+    absence dès l'étape B, ne la lit de toute façon pas). Un éventuel champ
+    `topic` encore envoyé par le formulaire (l'interface elle-même est
+    traitée à l'étape D) est lu puis silencieusement ignoré, sans erreur."""
     data  = request.json or {}
     nom   = (data.get("nom")   or "").strip()
-    topic = (data.get("topic") or "").strip()
+    _     = (data.get("topic") or "").strip()  # ignoré (ntfy retiré, issue #989 étape C)
     gh    = _nettoyer_bords_jeton(data.get("gh_token")    or "")
     oauth = _nettoyer_bords_jeton(data.get("oauth_token") or "")
     if not nom or re.search(r"[\\/\s]", nom):
@@ -604,15 +610,14 @@ def ccw_finaliser_projet():
         if not s.exists():
             return jsonify(succes=False, erreur=f"Script introuvable : {s.name}")
 
-    # Fichier de valeurs (secrets) local, permissions 0600. Contient TOPIC_NTFY
-    # + les tokens FOURNIS (clé absente = non fourni, reconduction côté
-    # PowerShell — voir docstring) en « clé=valeur ». Jamais journalisé.
+    # Fichier de valeurs (secrets) local, permissions 0600. Contient les
+    # tokens FOURNIS (clé absente = non fourni, reconduction côté PowerShell
+    # — voir docstring) en « clé=valeur ». Jamais journalisé.
     fd, chemin_valeurs = tempfile.mkstemp(prefix="ccw-vals-", suffix=".txt")
     dest_valeurs = DEST_DIR_DISTANT + os.path.basename(chemin_valeurs)
     try:
         os.chmod(chemin_valeurs, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(f"TOPIC_NTFY={topic}\n")
             if gh:
                 f.write(f"GH_TOKEN={gh}\n")
             if oauth:

@@ -93,8 +93,12 @@ def scenario_creation_demandee_detection():
 
 
 def scenario_extraction_champs_creation():
-    """extraire_champs_creation lit les 5 champs, sans confondre CREATION_NOM_PROJET
-    et CREATION_NOM_PROJET_QUELQUECHOSE (comparaison exacte)."""
+    """extraire_champs_creation lit les 4 champs (plus de CREATION_TOPIC_NTFY,
+    retiré en #989 étape C), sans confondre CREATION_NOM_PROJET et
+    CREATION_NOM_PROJET_QUELQUECHOSE (comparaison exacte). Le corps simule
+    une ANCIENNE issue de création qui porte encore la ligne
+    CREATION_TOPIC_NTFY : elle doit rester traitable sans erreur, ce champ
+    étant simplement ignoré (absent de CHAMPS_CREATION)."""
     corps = (
         "| CREATION | oui |\n"
         "| CREATION_NOM_PROJET | MonProjet |\n"
@@ -106,9 +110,9 @@ def scenario_extraction_champs_creation():
     champs = watcher.extraire_champs_creation(corps)
     assert champs["CREATION_NOM_PROJET"] == "MonProjet", champs
     assert champs["CREATION_DEPOT"] == "AlainDelree/MonProjet", champs
-    assert champs["CREATION_TOPIC_NTFY"] == "bridge-monprojet", champs
     assert champs["CREATION_GH_TOKEN"] == "QUFBQg==", champs
     assert champs["CREATION_OAUTH_TOKEN"] == "Q0NDRA==", champs
+    assert "CREATION_TOPIC_NTFY" not in champs, champs
     return {"champs": list(champs)}
 
 
@@ -434,7 +438,11 @@ def scenario_traiter_creation_succes(tmp_path_factory):
         assert "-NomProjet MonProjet" in lignes_ps[1], lignes_ps[1]
 
         contenu_valeurs = fichier_valeurs_vu.read_text()
-        assert "TOPIC_NTFY=bridge-monprojet" in contenu_valeurs, contenu_valeurs
+        # Le corps de l'issue (simulant une ANCIENNE issue de création) porte
+        # encore CREATION_TOPIC_NTFY : watcher.py ne le lit plus (issue #989,
+        # étape C) et n'écrit donc plus de ligne TOPIC_NTFY= dans le fichier
+        # de valeurs — champ ignoré, aucune erreur.
+        assert "TOPIC_NTFY" not in contenu_valeurs, contenu_valeurs
         assert f"GH_TOKEN={gh_clair}" in contenu_valeurs, contenu_valeurs
         assert f"CLAUDE_CODE_OAUTH_TOKEN={oauth_clair}" in contenu_valeurs, contenu_valeurs
 
@@ -637,7 +645,7 @@ def main():
 
     tests = [
         ("creation_demandee : détection + non-collision avec CREATION_NOM_PROJET", scenario_creation_demandee_detection),
-        ("extraire_champs_creation : les 5 champs, valeurs exactes", scenario_extraction_champs_creation),
+        ("extraire_champs_creation : les 4 champs, valeurs exactes, CREATION_TOPIC_NTFY ignoré", scenario_extraction_champs_creation),
         ("extraire_champs_creation : champs absents → chaînes vides", scenario_extraction_champs_absents),
         ("_corps_avec_tokens_retires : masque uniquement les 2 tokens", scenario_retrait_tokens_corps),
         ("_resoudre_openssl : trouvé sur le PATH", scenario_resoudre_openssl_path),

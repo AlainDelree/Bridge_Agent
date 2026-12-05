@@ -10,9 +10,10 @@ Couvre :
 - `notifications.notifier_ntfy` avec une `url_ntfy` vide ne tente AUCUNE
   requête réseau (`subprocess.run` jamais appelé) et ne journalise rien en
   `error`/`warning` ;
-- `nouveau_projet.creer_projet`/`ecrire_conf` : un topic laissé vide reste
-  vide dans le `.conf` généré (n'est plus remplacé par l'ancien placeholder
-  `TOPIC_NTFY_DEFAUT`, retiré) ;
+- `nouveau_projet.creer_projet`/`ecrire_conf` : plus aucune ligne
+  `TOPIC_NTFY` écrite dans le `.conf` généré (issue #989, retrait de ntfy
+  étape C — le paramètre `topic` reste accepté pour compatibilité des
+  appelants, mais n'est plus écrit) ;
 - `app.projets.sauvegarder_conf` (route `POST /config/<projet>`) accepte une
   valeur `TOPIC_NTFY` vide sans erreur.
 
@@ -96,8 +97,11 @@ def test_notifier_dispatch_url_vide_transmise_telle_quelle(monkeypatch):
 
 
 def test_ecrire_conf_topic_vide_reste_vide(tmp_path, monkeypatch):
-    """ecrire_conf() (fonction pure, sans réseau) : un topic vide reste vide
-    dans le .conf généré — n'est plus remplacé par l'ancien placeholder."""
+    """ecrire_conf() (fonction pure, sans réseau) : plus aucune ligne
+    TOPIC_NTFY dans le .conf généré (issue #989, retrait de ntfy étape C) —
+    le paramètre `topic` (conservé pour compatibilité des appelants, voir
+    test_ecrire_conf_defaut_vide) est accepté sans erreur, même renseigné,
+    mais n'est plus écrit."""
     configs = tmp_path / "configs"
     configs.mkdir()
     monkeypatch.setattr(np_cli, "DOSSIER_CONFIGS", configs)
@@ -106,14 +110,15 @@ def test_ecrire_conf_topic_vide_reste_vide(tmp_path, monkeypatch):
         str(tmp_path / "rep"), topic="",
     )
     contenu = chemin.read_text(encoding="utf-8")
-    assert "TOPIC_NTFY  = \n" in contenu
+    assert "TOPIC_NTFY" not in contenu
     assert "hippocampe" not in contenu
 
 
 def test_creer_projet_topic_vide_reste_vide(monkeypatch, tmp_path):
     """creer_projet() (orchestrateur appelé par la route Flask/le CLI) :
-    un topic laissé vide n'est plus remplacé par TOPIC_NTFY_DEFAUT — étapes
-    réseau (gh/git) court-circuitées pour rester un test unitaire."""
+    plus aucune ligne TOPIC_NTFY dans le .conf généré (issue #989, retrait
+    de ntfy étape C) — étapes réseau (gh/git) court-circuitées pour rester
+    un test unitaire."""
     configs = tmp_path / "configs"
     configs.mkdir()
     monkeypatch.setattr(np_cli, "DOSSIER_CONFIGS", configs)
@@ -144,7 +149,7 @@ def test_creer_projet_topic_vide_reste_vide(monkeypatch, tmp_path):
     )
     assert resultat["succes"] is True
     contenu = (configs / "topicvide667.conf").read_text(encoding="utf-8")
-    assert "TOPIC_NTFY  = \n" in contenu
+    assert "TOPIC_NTFY" not in contenu
     assert "hippocampe" not in contenu
 
 

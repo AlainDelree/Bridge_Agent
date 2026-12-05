@@ -126,16 +126,16 @@ def scenario_corps_issue_ccw_parsable_par_watcher():
     #556) — sinon la case « Projet CCW » produirait une issue CCW jamais
     traitée automatiquement, silencieusement."""
     corps = projet_ccw._corps_issue_ccw(
-        "monprojet", "AlainDelree/MonProjet", "bridge-monprojet",
+        "monprojet", "AlainDelree/MonProjet",
         "QUFBQg==", "Q0NDRA==", numero_ccl=123,
     )
     assert watcher.creation_demandee(corps), "champ CREATION non détecté"
     champs = watcher.extraire_champs_creation(corps)
     assert champs["CREATION_NOM_PROJET"] == "monprojet", champs
     assert champs["CREATION_DEPOT"] == "AlainDelree/MonProjet", champs
-    assert champs["CREATION_TOPIC_NTFY"] == "bridge-monprojet", champs
     assert champs["CREATION_GH_TOKEN"] == "QUFBQg==", champs
     assert champs["CREATION_OAUTH_TOKEN"] == "Q0NDRA==", champs
+    assert "CREATION_TOPIC_NTFY" not in corps, "le champ ntfy ne doit plus apparaître (issue #989)"
     assert "#123" in corps, "référence croisée vers l'issue CCL absente"
     return {"champs": list(champs)}
 
@@ -400,7 +400,8 @@ def scenario_bootstrap_succes_complet(tmp_path_factory):
         assert "LABEL=bridge,for-windows,mode_write" in contenu_create, contenu_create
         assert "CREATION_NOM_PROJET   | monprojet" in contenu_create, contenu_create
         assert "CREATION_DEPOT        | AlainDelree/MonProjet" in contenu_create, contenu_create
-        assert "CREATION_TOPIC_NTFY   | bridge-monprojet" in contenu_create, contenu_create
+        assert "CREATION_TOPIC_NTFY" not in contenu_create, (
+            "le champ ntfy ne doit plus apparaître dans l'issue CCW (issue #989)")
         # Les tokens en clair ne doivent JAMAIS apparaître dans le corps posté.
         assert "ghp_secretGH" not in contenu_create, "token GH en clair dans le corps de l'issue"
         assert "oauth_secretCC" not in contenu_create, "token OAuth en clair dans le corps de l'issue"

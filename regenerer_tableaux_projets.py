@@ -246,18 +246,18 @@ def _lignes_tableau_actifs(projets: list[dict]) -> list[str]:
     # un projet, insérée juste après la ligne de son projet (ordre demandé),
     # pour chaque projet dont le `.conf` porte REP_TRAVAIL_CCW — voir la note
     # statique sous ce tableau dans BRIDGE_AGENT_DOC.md.
-    lignes = ["| Nom | Dépôt GitHub | Répertoire de travail CCL | Topic ntfy | Couleur |",
-              "|-----|-------------|--------------------------|------------|---------|"]
+    lignes = ["| Nom | Dépôt GitHub | Répertoire de travail CCL | Couleur |",
+              "|-----|-------------|--------------------------|---------|"]
     couleurs_en_usage = {p["nom"]: p["couleur"] for p in projets}
     for p in projets:
         lignes.append(f"| `{p['nom']}` | {p['depot']} | "
-                       f"{_afficher_rep(p['rep_travail'])} | (conf local) | `{p['couleur']}` |")
+                       f"{_afficher_rep(p['rep_travail'])} | `{p['couleur']}` |")
         if p["rep_travail_ccw"]:
             nom_ccw = f"{p['nom']}_ccw"
             couleur_ccw = _couleur_ccw(couleurs_en_usage)
             couleurs_en_usage[nom_ccw] = couleur_ccw
             lignes.append(f"| `{nom_ccw}` | {p['depot']} | "
-                           f"{_chemin_windows(p['rep_travail_ccw'])} | (lecture CCW) | `{couleur_ccw}` |")
+                           f"{_chemin_windows(p['rep_travail_ccw'])} | `{couleur_ccw}` |")
     return lignes
 
 

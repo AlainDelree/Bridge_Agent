@@ -207,6 +207,10 @@ def test_finaliser_un_seul_token_oauth_fourni_fichier_ne_contient_que_lui():
 
 
 def test_finaliser_deux_tokens_fournis_comportement_inchange():
+    """Un éventuel `topic` encore envoyé par le formulaire (l'interface elle-
+    même est traitée à l'étape D de l'issue #989) est ignoré sans erreur :
+    plus aucune ligne TOPIC_NTFY dans le fichier de valeurs (retrait de
+    ntfy, étape C)."""
     fichiers = []
     rep = _appeler_finaliser(
         {"nom": "Scrabble", "topic": "monTopic", "gh_token": "ghp_x", "oauth_token": "sk-ant-y"},
@@ -216,7 +220,7 @@ def test_finaliser_deux_tokens_fournis_comportement_inchange():
     contenu = next(c for (_, c) in fichiers if c is not None)
     assert "GH_TOKEN=ghp_x" in contenu, contenu
     assert "CLAUDE_CODE_OAUTH_TOKEN=sk-ant-y" in contenu, contenu
-    assert "TOPIC_NTFY=monTopic" in contenu, contenu
+    assert "TOPIC_NTFY" not in contenu, contenu
     return {}
 
 
