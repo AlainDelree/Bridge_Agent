@@ -21,8 +21,7 @@
        clone ; seules les lignes manquantes sont ajoutées, sans doublon ni
        écrasement du contenu existant ;
     3. écrit configs\<nom>-ccw.conf (NOM=<nom>-ccw, DEPOT=<owner/repo>,
-       LABEL=for-windows, REP_TRAVAIL / PERIMETRE = C:\CCW\<NomProjet>,
-       TOPIC_NTFY = placeholder à renseigner manuellement) ;
+       LABEL=for-windows, REP_TRAVAIL / PERIMETRE = C:\CCW\<NomProjet>) ;
     4. enregistre un NOUVEAU service NSSM « CCW-Watcher-<NomProjet> » qui lance
        watcher.py --config configs\<nom>-ccw.conf au démarrage : SERVICE_AUTO_START,
        AppExit Default Restart (un vrai plantage relance le service) + AppExit 42
@@ -73,7 +72,7 @@
   Chaque service CCW a son PROPRE token fine-grained (limité à SON seul dépôt),
   et TOUS les tokens partagent la MÊME date d'expiration que le token
   Bridge_Agent (≈ mi-octobre 2026, aligné sur l'éval Windows — cf. §16). La
-  finalisation (TOPIC_NTFY + pose du token + redémarrage + vérif) se fait
+  finalisation (pose du token + redémarrage + vérif) se fait
   ENSUITE en UNE SEULE commande (issue #173, rappel affiché en fin de script) :
     powershell -File provisioning\windows\finaliser_projet_ccw.ps1 `
         -NomProjet <NomProjet>
@@ -234,30 +233,24 @@ if ($LignesManquantesExclude.Count -gt 0) {
 # 3. Écriture de configs\<nom>-ccw.conf.
 #    REP_TRAVAIL / PERIMETRE pointent vers le clone dédié C:\CCW\<NomProjet>
 #    (chaque projet est isolé dans son propre dossier, comme les REP_TRAVAIL
-#    distincts des watchers CCL). TOPIC_NTFY reste un placeholder à renseigner
-#    manuellement, comme pour ccw.conf.
+#    distincts des watchers CCL).
 # ---------------------------------------------------------------------------
 $RepConfigs = Join-Path $RepDepot 'configs'
 if (-not (Test-Path $RepConfigs)) { New-Item -ItemType Directory -Path $RepConfigs | Out-Null }
 $CheminConf = Join-Path $RepConfigs $NomConf
 
-# Préservation du TOPIC_NTFY déjà finalisé (issue #181, suite #170) : relancer ce
-# script sur un projet déjà finalisé (ex. pour appliquer un correctif) ne doit PAS
-# remettre TOPIC_NTFY au placeholder. Si le config existe déjà ET contient une
-# valeur réelle (≠ placeholder), on la réutilise dans le contenu régénéré ;
-# sinon (fichier absent ou encore au placeholder) → comportement inchangé.
-$Placeholder     = '###TOPIC_NTFY_A_DEFINIR###'
-$TopicNtfy       = $Placeholder
-$topicPreserve   = $false
+# Retrait de ntfy, étape B (issue #988) : ce script ne demande ni n'écrit plus
+# TOPIC_NTFY pour un NOUVEAU projet. Si le config existant en contient encore
+# une ligne (placeholder OU valeur héritée d'avant ce retrait), on la reprend
+# TELLE QUELLE dans le contenu régénéré ci-dessous — ni erreur, ni
+# avertissement, ni modification de sa valeur : seule l'écriture ACTIVE du
+# topic disparaît ici (le côté Python, étape C à suivre, décidera du retrait
+# définitif de la ligne elle-même).
+$LigneTopicHeritee = $null
 if (Test-Path $CheminConf) {
-    $valeurExistante = Lire-ValeurFichier $CheminConf 'TOPIC_NTFY'
-    if ($valeurExistante) {
-        $valeur = $valeurExistante.Trim()
-        if ($valeur -and $valeur -ne $Placeholder) {
-            $TopicNtfy     = $valeur
-            $topicPreserve = $true
-        }
-    }
+    $contenuExistant = [System.IO.File]::ReadAllText($CheminConf)
+    $m = [regex]::Match($contenuExistant, '(?m)^[ \t]*TOPIC_NTFY[ \t]*=.*$')
+    if ($m.Success) { $LigneTopicHeritee = $m.Value }
 }
 
 $contenuConf = @"
@@ -271,11 +264,6 @@ LABEL       = for-windows
 # REP_TRAVAIL : clone dédié du projet dans C:\CCW\$NomProjet.
 REP_TRAVAIL = $RepDepot
 
-# ─── ntfy ─────────────────────────────────────────────────────────────────────
-# PLACEHOLDER à renseigner LOCALEMENT (comme pour ccw.conf / bridge_agent).
-# Ne PAS committer la valeur réelle du topic.
-TOPIC_NTFY  = $TopicNtfy
-
 # ─── Périmètre CCW (dossiers autorisés) ───────────────────────────────────────
 PERIMETRE   = $RepDepot
 
@@ -285,11 +273,15 @@ PERIMETRE   = $RepDepot
 # TIMEOUT_CLAUDE = 600
 "@
 
+if ($LigneTopicHeritee) {
+    $contenuConf += "`n`n# ─── ntfy (hérité, retrait en cours — issue #988) ─────────────────────────────`n$LigneTopicHeritee"
+}
+
 Info "Écriture de $CheminConf…"
 # UTF-8 sans BOM pour rester lisible par le parseur .conf de watcher.py.
 [System.IO.File]::WriteAllText($CheminConf, $contenuConf, (New-Object System.Text.UTF8Encoding($false)))
-if ($topicPreserve) {
-    Info "TOPIC_NTFY existant préservé (relance sur projet déjà finalisé) — non remis au placeholder."
+if ($LigneTopicHeritee) {
+    Info "Ligne TOPIC_NTFY héritée conservée telle quelle dans $CheminConf (plus écrite pour un nouveau projet)."
 }
 
 # ---------------------------------------------------------------------------
@@ -440,8 +432,8 @@ if ($ConserverLocalSystem) {
 }
 
 # Démarrer immédiatement (le service repartira ensuite seul à chaque boot).
-# Il tournera mais restera inactif tant que TOPIC_NTFY et le token ne sont pas
-# renseignés — c'est attendu.
+# Il tournera mais restera inactif tant que le token n'est pas renseigné —
+# c'est attendu.
 nssm start $NomService | Out-Null
 
 # ---------------------------------------------------------------------------
@@ -474,9 +466,9 @@ Info ''
 Info 'RESTE UNE SEULE COMMANDE pour finaliser (le service ne travaillera pas avant) :'
 Info "     powershell -File provisioning\windows\finaliser_projet_ccw.ps1 -NomProjet $NomProjet"
 Info ''
-Info 'Elle enchaîne : saisie de TOPIC_NTFY (écrite dans le config), pause pour créer'
-Info 'le token GitHub dédié, saisie + pose des deux tokens, redémarrage du service et'
-Info 'vérification finale des logs. Rappel des réglages du token dédié à créer :'
+Info 'Elle enchaîne : pause pour créer le token GitHub dédié, saisie + pose des'
+Info 'deux tokens, redémarrage du service et vérification finale des logs.'
+Info 'Rappel des réglages du token dédié à créer :'
 Info "  • Repository access → $Depot UNIQUEMENT"
 Info '  • Permissions : Issues = Read and write, Metadata = Read-only'
 Info '  • Expiration : LA MÊME DATE que le token Bridge_Agent (≈ 2026-10-17,'

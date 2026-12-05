@@ -19,8 +19,7 @@
 
 param(
     [Parameter(Mandatory=$true)][string]$NomProjet,
-    [Parameter(Mandatory=$true)][string]$Depot,
-    [string]$TopicNtfy
+    [Parameter(Mandatory=$true)][string]$Depot
 )
 
 $ErrorActionPreference = "Stop"
@@ -57,40 +56,20 @@ Write-Host ""
 
 # --- Etape 1 : clone + .conf + service (scripts officiels existants) -------
 # -ConserverLocalSystem (issue #860) : ce helper est specifique a Claude Code
-# (etape 3 ci-dessous teste `claude --print` / `claude setup-token`, jamais
+# (etape 2 ci-dessous teste `claude --print` / `claude setup-token`, jamais
 # Vibe) - garde le comportement HISTORIQUE (LocalSystem) pour ne pas ajouter
 # une saisie de mot de passe inattendue a ce flux deja scripte. Pour un
 # service qui doit tourner sous un compte nomme (ex. Vibe, trousseau
 # Windows), appeler ajouter_projet_ccw.ps1 directement avec -CompteService.
-Info "Etape 1/3 - ajouter_projet_ccw.ps1..."
+Info "Etape 1/2 - ajouter_projet_ccw.ps1..."
 powershell -ExecutionPolicy Bypass -File provisioning\windows\ajouter_projet_ccw.ps1 -NomProjet $NomProjet -Depot $Depot -ConserverLocalSystem
 
-# --- Etape 2 : TOPIC_NTFY (edition ciblee, meme logique que finaliser_projet_ccw.ps1) ---
+# --- Etape 2 : tokens + PATH correct (LA partie qui a pose probleme pour Scrabble) ---
+# Retrait de ntfy, etape B (issue #988) : ce script ne demande/n'ecrit plus
+# TOPIC_NTFY -- ajouter_projet_ccw.ps1 (etape 1 ci-dessus) laisse desormais
+# le .conf sans cette ligne pour un nouveau projet.
 Write-Host ""
-Info "Etape 2/3 - TOPIC_NTFY..."
-$cheminConfComplet = $chemins.CheminConf
-if (-not (Test-Path $cheminConfComplet)) {
-    Avert ".conf introuvable a $cheminConfComplet -- recherche automatique..."
-    $trouve = Get-ChildItem -Path "C:\CCW" -Filter $chemins.NomConf -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($trouve) {
-        $cheminConfComplet = $trouve.FullName
-        Info "Trouve : $cheminConfComplet"
-    } else {
-        Avert "ERREUR : impossible de trouver le .conf. Arret."
-        exit 1
-    }
-}
-$contenuConfMaj = (Get-Content $cheminConfComplet -Raw) -replace '###TOPIC_NTFY_A_DEFINIR###', $TopicNtfy
-[System.IO.File]::WriteAllText($cheminConfComplet, $contenuConfMaj, (New-Object System.Text.UTF8Encoding($false)))
-if ($TopicNtfy) {
-    Ok "TOPIC_NTFY defini a $TopicNtfy."
-} else {
-    Ok "TOPIC_NTFY laisse vide -- notifications ntfy desactivees (comme #667)."
-}
-
-# --- Etape 3 : tokens + PATH correct (LA partie qui a pose probleme pour Scrabble) ---
-Write-Host ""
-Info "Etape 3/3 - Tokens et PATH"
+Info "Etape 2/2 - Tokens et PATH"
 Info "Cree le token GitHub dedie si pas deja fait :"
 Info "  - Repository access -> $Depot UNIQUEMENT"
 Info "  - Permissions : Issues = Read and write, Metadata = Read-only"

@@ -4,11 +4,8 @@
   finaliser_projet_ccw.ps1 / issue #173).
 
   Pensé pour être poussé + exécuté par l'onglet CCW de l'interface web (Linux)
-  via SSH/SCP. Là où finaliser_projet_ccw.ps1 demande
-  TOPIC_NTFY (Read-Host), fait une pause pour créer le token puis appelle la
-  version interactive de mettre_a_jour_tokens_ccw.ps1, CE script lit TOUTES les
-  valeurs (TOPIC_NTFY + les deux tokens) dans un fichier « clé=valeur » fourni
-  par l'appelant, puis :
+  via SSH/SCP. Ce script lit les deux tokens dans un fichier « clé=valeur »
+  fourni par l'appelant, puis :
 
     1. dérive (même logique qu'ajouter_projet_ccw.ps1) le service
        CCW-Watcher-<NomProjet>, le dossier C:\CCW\<NomProjet> et le config
@@ -17,17 +14,17 @@
        la généralisation #170, dont le service s'appelle « CCW-Watcher » (sans
        suffixe), config configs\ccw.conf, log ccw-service.log : même spécial-cas
        que lister_projets_ccw.ps1 (issue #177) ;
-    2. réécrit la ligne TOPIC_NTFY du config avec la valeur TOPIC_NTFY lue,
-       QUELLE QUE SOIT sa valeur actuelle (placeholder OU topic déjà
-       renseigné) — remplacement ciblé de la seule ligne « TOPIC_NTFY = … »,
-       UTF-8 sans BOM — logique identique à finaliser_projet_ccw.ps1,
-       dupliquée à dessein : ~10 lignes, pour rester exécutable seul sans
-       dot-sourcing) ;
-    3. APPELLE mettre_a_jour_tokens_ccw.ps1 en mode -FichierTokens (aucune
+    2. APPELLE mettre_a_jour_tokens_ccw.ps1 en mode -FichierTokens (aucune
        duplication de la logique métier des tokens : construction de
        AppEnvironmentExtra, nssm set/restart, vérification des logs) en lui
        passant le MÊME fichier de valeurs (il n'y lit que GH_TOKEN et
        CLAUDE_CODE_OAUTH_TOKEN).
+
+  Retrait de ntfy, étape B (issue #988) : ce script ne lit/n'écrit plus
+  TOPIC_NTFY. Le côté Python (étape C à suivre) peut cependant encore
+  transmettre une ligne TOPIC_NTFY= dans le fichier de valeurs (pour ne pas
+  casser la finalisation pendant la transition) — ce champ est simplement
+  IGNORÉ, qu'il soit présent (rempli ou vide) ou absent du fichier.
 
   SÉCURITÉ : les tokens ne transitent JAMAIS en argument de ligne de commande
   (invisibles dans les process/event logs Windows) — seulement via le fichier,
@@ -49,8 +46,10 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$NomProjet,
 
-    # Fichier « clé=valeur » (UTF-8) contenant TOPIC_NTFY, GH_TOKEN et
-    # CLAUDE_CODE_OAUTH_TOKEN. Poussé par l'appelant, supprimé ici (finally).
+    # Fichier « clé=valeur » (UTF-8) contenant GH_TOKEN et
+    # CLAUDE_CODE_OAUTH_TOKEN (une éventuelle ligne TOPIC_NTFY= est ignorée,
+    # voir « Retrait de ntfy » ci-dessus). Poussé par l'appelant, supprimé ici
+    # (finally).
     [Parameter(Mandatory = $true)]
     [string]$FichierValeurs,
 
@@ -72,21 +71,6 @@ Set-StrictMode -Version Latest
 function Info($msg)  { Write-Host "[finaliser-auto] $msg" -ForegroundColor Cyan }
 function Ok($msg)    { Write-Host "[finaliser-auto] $msg" -ForegroundColor Green }
 function Avert($msg) { Write-Host "[finaliser-auto] AVERTISSEMENT : $msg" -ForegroundColor Yellow }
-
-# Lit une valeur « CLE=valeur » dans le fichier de valeurs (helper local, ~8
-# lignes, identique à celui de mettre_a_jour_tokens_ccw.ps1 : dupliqué pour que
-# ce script reste autonome). Ne rogne que le CR/LF de fin ; la valeur n'est
-# jamais affichée.
-function Lire-ValeurFichier([string]$chemin, [string]$cle) {
-    foreach ($ligne in [System.IO.File]::ReadAllLines($chemin)) {
-        $idx = $ligne.IndexOf('=')
-        if ($idx -lt 1) { continue }
-        if ($ligne.Substring(0, $idx).Trim() -eq $cle) {
-            return $ligne.Substring($idx + 1).TrimEnd("`r", "`n")
-        }
-    }
-    return $null
-}
 
 try {
     if (-not (Test-Path $FichierValeurs)) {
@@ -143,42 +127,15 @@ try {
     }
 
     # -----------------------------------------------------------------------
-    # 2. TOPIC_NTFY : réécriture CIBLÉE de la ligne « TOPIC_NTFY = … » du
-    #    config (logique identique à finaliser_projet_ccw.ps1, édition ciblée).
-    #    On remplace la ligne QUELLE QUE SOIT sa valeur actuelle (placeholder
-    #    ###TOPIC_NTFY_A_DEFINIR### OU topic déjà renseigné) — issue #176 : le
-    #    topic doit rester modifiable après sa première définition, comme les
-    #    tokens. Seul un topic vide côté formulaire laisse le config inchangé.
-    # -----------------------------------------------------------------------
-    $topic = Lire-ValeurFichier $FichierValeurs 'TOPIC_NTFY'
-    if ($null -ne $topic) { $topic = $topic.Trim() }
-
-    # Motif ciblé sur la ligne « TOPIC_NTFY = <n'importe quoi> » (multi-lignes).
-    # [^\r\n]* : on s'arrête à la fin de ligne SANS avaler le CR/LF, pour
-    # préserver les fins de ligne (CRLF côté Windows) telles quelles. Fonctionne
-    # aussi bien pour la première définition (placeholder) que pour un changement.
-    $motifTopic = '(?m)^[ \t]*TOPIC_NTFY[ \t]*=[^\r\n]*'
-    $contenuConf = [System.IO.File]::ReadAllText($CheminConf)
-
-    if ([string]::IsNullOrWhiteSpace($topic)) {
-        Info 'TOPIC_NTFY non fourni — étape topic ignorée (seuls les tokens seront posés).'
-    } elseif ($contenuConf -match $motifTopic) {
-        # Remplacement littéral (MatchEvaluator) : aucun caractère du topic
-        # n'est interprété comme référence regex ($1, $$…). Seule la ligne
-        # TOPIC_NTFY change, le reste du fichier est préservé à l'identique.
-        $ligneTopic  = "TOPIC_NTFY  = $topic"
-        $contenuConf = [regex]::Replace($contenuConf, $motifTopic, { $ligneTopic })
-        # UTF-8 SANS BOM (le parseur .conf de watcher.py l'attend ainsi).
-        [System.IO.File]::WriteAllText($CheminConf, $contenuConf, (New-Object System.Text.UTF8Encoding($false)))
-        Ok "TOPIC_NTFY (re)défini à « $topic » dans $CheminConf."
-    } else {
-        Avert "Aucune ligne TOPIC_NTFY trouvée dans $CheminConf — config inchangé (fichier inattendu ?)."
-    }
-
-    # -----------------------------------------------------------------------
-    # 3. Pose des tokens : on APPELLE mettre_a_jour_tokens_ccw.ps1 en mode
+    # 2. Pose des tokens : on APPELLE mettre_a_jour_tokens_ccw.ps1 en mode
     #    non interactif (-FichierTokens). Aucune duplication de la logique des
     #    tokens : construction de AppEnvironmentExtra, nssm set/restart, vérif.
+    #
+    #    Retrait de ntfy, étape B (issue #988) : ce script ne lit ni n'écrit
+    #    plus TOPIC_NTFY — une éventuelle ligne TOPIC_NTFY= dans
+    #    $FichierValeurs (encore envoyée par l'appelant Python, étape C à
+    #    suivre) est simplement IGNORÉE, qu'elle soit renseignée, vide ou
+    #    absente du fichier. Le config du projet n'est plus touché ici.
     # -----------------------------------------------------------------------
     $scriptTokens = Join-Path $PSScriptRoot 'mettre_a_jour_tokens_ccw.ps1'
     if (-not (Test-Path $scriptTokens)) {
@@ -193,9 +150,9 @@ try {
     Write-Host ''
     Write-Host '======================================================================'
     if ($codeTokens -eq 0) {
-        Ok "Projet « $NomProjet » FINALISÉ : TOPIC_NTFY renseigné, tokens posés, service redémarré."
+        Ok "Projet « $NomProjet » FINALISÉ : tokens posés, service redémarré."
     } else {
-        Avert "Projet « $NomProjet » : TOPIC_NTFY et tokens appliqués, mais vérification finale non concluante (code $codeTokens)."
+        Avert "Projet « $NomProjet » : tokens appliqués, mais vérification finale non concluante (code $codeTokens)."
     }
     Write-Host '======================================================================'
 

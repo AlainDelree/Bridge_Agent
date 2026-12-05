@@ -893,7 +893,6 @@ $CheminCleBootstrapPublique = Assurer-ClesBootstrap
 #    l'issue #670, une valeur figée C:\CCW_Share (héritée de l'ancien
 #    modèle CCW unifié, issue #231, abandonné) était déconnectée de
 #    $RepDepot et provoquait un REP_TRAVAIL erroné à chaque provisioning.
-#    TOPIC_NTFY est un placeholder à renseigner (comme le mot de passe phase 1).
 # ---------------------------------------------------------------------------
 $RepConfigs = Join-Path $RepDepot 'configs'
 $CheminConf = Join-Path $RepConfigs 'ccw.conf'
@@ -913,11 +912,6 @@ LABEL       = for-windows
 # REP_TRAVAIL : clone du dépôt, local au PC fixe (issue #670, suite #668).
 REP_TRAVAIL = $RepTravail
 
-# ─── ntfy ─────────────────────────────────────────────────────────────────────
-# PLACEHOLDER à renseigner LOCALEMENT (comme le mot de passe en phase 1).
-# Ne PAS committer la valeur réelle du topic.
-TOPIC_NTFY  = ###TOPIC_NTFY_A_DEFINIR###
-
 # ─── Périmètre CCW (dossiers autorisés) ───────────────────────────────────────
 PERIMETRE   = $RepTravail
 
@@ -928,7 +922,7 @@ PERIMETRE   = $RepTravail
 "@
 
 if ($DryRun) {
-    Info "[DRY-RUN] Écrirait $CheminConf (TOPIC_NTFY en placeholder)."
+    Info "[DRY-RUN] Écrirait $CheminConf."
 } else {
     if (-not (Test-Path $RepConfigs)) { New-Item -ItemType Directory -Path $RepConfigs | Out-Null }
     Info "Écriture de $CheminConf…"
@@ -1111,7 +1105,7 @@ if ($DryRun) {
     Info "  AppEnvironmentExtra contient PATH (machine + $CheminLocalBin + WindowsApps)."
 }
 Info "Dépôt cloné dans : $RepDepot"
-Info "Config écrite : $CheminConf (TOPIC_NTFY encore en placeholder)"
+Info "Config écrite : $CheminConf"
 Info "Clé publique de bootstrap « Projet CCW » : $CheminCleBootstrapPublique"
 Info ''
 Info 'ÉTAPES ENCORE MANUELLES (interactives par nature — ne peuvent pas être automatisées) :'
@@ -1119,7 +1113,6 @@ Info '  1. Authentification Claude Code : claude auth login (interactif),'
 Info '     ou headless via ANTHROPIC_API_KEY (setx, ne JAMAIS committer la clé).'
 Info '  2. Saisie des tokens du service : .\mettre_a_jour_tokens_ccw.ps1'
 Info '     (GH_TOKEN + CLAUDE_CODE_OAUTH_TOKEN — reconstruit aussi la ligne PATH, issue #658).'
-Info "  3. Renseigner TOPIC_NTFY dans $CheminConf (placeholder actuel)."
 Info ''
 Info '⚠ RAPPEL (issue #658, point 4) : un compte déjà ouvert AVANT cette installation'
 Info '  ne voit PAS le nouveau PATH avant reconnexion. Ferme puis rouvre la session'

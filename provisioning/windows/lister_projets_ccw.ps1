@@ -4,14 +4,16 @@
   Exécuté À DISTANCE depuis l'onglet CCW de l'interface web (Linux) via SSH,
   après copie du script par SCP — jamais interactif. Énumère les services
   Windows « CCW-Watcher* » enregistrés sur le PC CCW (NSSM) et, pour chacun,
-  émet : le nom du service, le nom de projet dérivé, l'état (running/stopped)
-  et l'état du placeholder TOPIC_NTFY (encore à définir ou non) lu dans le
-  fichier config correspondant.
+  émet : le nom du service, le nom de projet dérivé et l'état (running/stopped).
 
   Sortie : un objet JSON UNIQUE encadré par les marqueurs <<<CCW_JSON>>> et
   <<<CCW_END>>> pour que l'appelant Linux l'extraie de façon fiable même si un
   message parasite venait polluer stdout. Aucune donnée sensible n'est émise
-  (pas de token, pas de valeur de topic — seulement un booléen placeholder).
+  (pas de token, pas de valeur de topic).
+
+  Retrait de ntfy, étape B (issue #988) : ce script ne lit plus le config pour
+  en déduire un état de topic (placeholder/renseigné) — ce champ n'est plus
+  émis dans le JSON.
 
   Convention des chemins (identique à provisionner.ps1 / ajouter_projet_ccw.ps1) :
     • service « CCW-Watcher »            → C:\CCW\Bridge_Agent, configs\ccw.conf
@@ -30,8 +32,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-$placeholder = '###TOPIC_NTFY_A_DEFINIR###'
-$resultats   = @()
+$resultats = @()
 
 # Get-Service -Name accepte le joker : on récupère tous les services CCW-Watcher*.
 $services = @(Get-Service -Name 'CCW-Watcher*' -ErrorAction SilentlyContinue |
@@ -55,23 +56,12 @@ foreach ($svc in $services) {
         $base      = $false
     }
 
-    # État du placeholder TOPIC_NTFY : 'placeholder' (à finaliser), 'ok'
-    # (renseigné) ou 'inconnu' (config introuvable). On ne renvoie JAMAIS la
-    # valeur réelle du topic — juste son statut.
-    $topicStatut = 'inconnu'
-    if (Test-Path $chemConf) {
-        $contenu = [System.IO.File]::ReadAllText($chemConf)
-        if ($contenu.Contains($placeholder)) { $topicStatut = 'placeholder' }
-        else                                  { $topicStatut = 'ok' }
-    }
-
     $resultats += [PSCustomObject]@{
-        service     = $nom
-        projet      = $nomProjet
-        base        = $base
-        etat        = "$($svc.Status)".ToLowerInvariant()   # running / stopped …
-        config      = $chemConf
-        topicStatut = $topicStatut
+        service = $nom
+        projet  = $nomProjet
+        base    = $base
+        etat    = "$($svc.Status)".ToLowerInvariant()   # running / stopped …
+        config  = $chemConf
     }
 }
 
