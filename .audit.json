@@ -25,7 +25,7 @@
     },
     {
       "regle": "SEC-030",
-      "raison": "2026-12-03 — les quatre URL littérales de services publics du code (hors commentaires : app/github_status.py, statut de GitHub ; app/issues.py, raw.githubusercontent.com ; nouveau_projet.py, dépôt github.com ; watcher.py, ntfy.sh) sont des services tiers que Bridge_Agent appelle, pas des points où il s'expose lui-même. Risque accepté ; à revoir si une adresse d'exposition du projet (domaine, tunnel) est un jour écrite en dur."
+      "raison": "2026-12-03 — les trois URL littérales de services publics du code (hors commentaires : app/github_status.py, statut de GitHub ; app/issues.py, raw.githubusercontent.com ; nouveau_projet.py, dépôt github.com) sont des services tiers que Bridge_Agent appelle, pas des points où il s'expose lui-même. Risque accepté ; à revoir si une adresse d'exposition du projet (domaine, tunnel) est un jour écrite en dur."
     }
   ]
 }
