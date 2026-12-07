@@ -19,6 +19,7 @@ import {
   couleurTexteSurFond,
   messageEchecAttente,
   texteACopierAttente,
+  texteNomFichierAttente,
   fautRechargerAttente,
   descriptionPastilleDureeAttente,
   PASTILLE_CLASSE_INFINI,
@@ -171,6 +172,32 @@ test('texteACopierAttente : item absent ne lève pas d\'exception', () => {
 
 test('texteACopierAttente : ne modifie pas le titre (espaces internes préservés)', () => {
   assert.equal(texteACopierAttente({ titre: '  Titre avec espaces  ' }), '  Titre avec espaces  ');
+});
+
+// ─── texteNomFichierAttente (nom de fichier discret en bas de ligne, #994) ─
+
+test('texteNomFichierAttente : reprend item.id tel quel, jamais recalculé', () => {
+  assert.equal(texteNomFichierAttente({ id: '2026-03-05T10-00-00_bridge_agent.txt' }),
+    '2026-03-05T10-00-00_bridge_agent.txt');
+});
+
+test('texteNomFichierAttente : nom d\'un bloc issu d\'un lot découpé (suffixe --N)', () => {
+  assert.equal(texteNomFichierAttente({ id: 'lot.txt--2' }), 'lot.txt--2');
+});
+
+test('texteNomFichierAttente : fichier RELANCE — même traitement, aucun cas spécial', () => {
+  assert.equal(texteNomFichierAttente({ id: 'RELANCE-820.txt', relance_numero: 820 }),
+    'RELANCE-820.txt');
+});
+
+test('texteNomFichierAttente : id absent/vide → chaîne vide', () => {
+  assert.equal(texteNomFichierAttente({ titre: 'Sans id' }), '');
+  assert.equal(texteNomFichierAttente({ id: '' }), '');
+});
+
+test('texteNomFichierAttente : item absent ne lève pas d\'exception', () => {
+  assert.equal(texteNomFichierAttente(null), '');
+  assert.equal(texteNomFichierAttente(undefined), '');
 });
 
 // ─── couleurFondPastilleProjet ──────────────────────────────────────────────

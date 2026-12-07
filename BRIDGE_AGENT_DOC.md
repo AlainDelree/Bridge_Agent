@@ -323,6 +323,12 @@ jamais de `#Titre:` : sa ligne affiche « Relance #N » à la place, et, sans
 `ATTENTE` réel, « Relance de l'issue #N : sera exécutée au lancement » au
 lieu de « (aucune condition) » (issue #953).
 
+Chaque ligne affiche aussi, discrètement en bas (entre les flèches ↑/↓ et
+Lancer/Supprimer), le **nom exact du fichier** présent dans `en_attente/`
+— y compris pour un bloc issu d'un lot découpé ou un fichier `RELANCE` —
+pour qu'Alain puisse vérifier sans ambiguïté qu'il correspond bien à ce
+dont Claude Chat lui parle (issue #994).
+
 **Corriger une issue encore en attente (issue #820).** Pas de nouveau champ
 — la règle est implicite : redéposer un fichier avec **exactement le même
 `#Titre:` ET le même `PROJET`** qu'un élément déjà présent dans « En

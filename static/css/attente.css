@@ -53,6 +53,17 @@
 .attente-actions{display:flex;justify-content:space-between;align-items:center;
   flex-wrap:wrap;gap:8px;margin-top:10px}
 .attente-deplacement,.attente-actions-principales{display:flex;gap:8px}
+/* Nom de fichier (issue #994) : posé par attente.js ENTRE les deux groupes
+   ci-dessus, dans l'espace libre laissé par justify-content:space-between —
+   texte discret, une seule ligne, tronqué avec … si trop long (le texte DOM
+   complet reste présent : la sélection/copie n'est jamais tronquée, seul
+   l'affichage l'est). Nom complet au survol via l'attribut title (posé par
+   attente.js). flex:1 1 auto + min-width:40px : rétrécit avant que la ligne
+   ne passe en multi-lignes (flex-wrap du parent), pour rester lisible sans
+   jamais chevaucher les boutons sur un écran étroit. */
+.attente-nom-fichier{flex:1 1 auto;min-width:40px;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:11px;
+  color:#9a978f}
 /* Boutons monter/descendre (issue #819, ordre manuel) — compacts, regroupés
    à gauche (issue #976) ; désactivés en bord de liste (cf.
    decisionDeplacementAttente), même esprit que les boutons mini du panneau

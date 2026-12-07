@@ -190,6 +190,19 @@ export function texteACopierAttente(item) {
   return (titre && String(titre).trim()) ? titre : null;
 }
 
+// Nom du fichier affiché discrètement en bas de ligne (issue #994) : Claude
+// Chat parle parfois d'une issue en attente par son nom de fichier, parfois
+// par son titre — Alain devait jusqu'ici vérifier les deux à la main. `item.id`
+// EST déjà le nom de fichier réel dans en_attente/ (voir app/issues_inbox.py::
+// _lire_item_attente, `"id": chemin.name`) : repris ici tel quel, JAMAIS
+// recalculé/déduit du titre — y compris pour un bloc issu d'un lot découpé
+// (nom attribué par decouper_fichiers_lot_attente) ou un fichier RELANCE
+// (jamais de #Titre:, voir descriptionLigneAttente ci-dessus). Logique pure,
+// testée sous Node.
+export function texteNomFichierAttente(item) {
+  return (item && item.id) ? String(item.id) : '';
+}
+
 // Markup de la rangée d'actions d'une ligne (issue #976) : les flèches ↑/↓
 // vivent dans leur PROPRE conteneur (.attente-deplacement), à gauche, séparé
 // de .attente-actions-principales (Lancer/Supprimer) à droite — Alain avait
@@ -377,6 +390,21 @@ function construireLigneDOM(item, index, total) {
   construirePastilleDuree(div.querySelector('.pastille-duree-attente'), item);
   div.querySelector('.attente-date').textContent = desc.date;
   div.querySelector('.attente-condition').textContent = desc.ligneCondition;
+  // Nom du fichier (issue #994) : posé en DOM entre les deux groupes de
+  // boutons (.attente-deplacement à gauche, .attente-actions-principales à
+  // droite) — PAS dans markupActionsAttente() ci-dessus, qui reste une
+  // fonction pure sans accès à `item` et dont les tests existants vérifient
+  // la structure exacte. `title` = nom complet (survol), `textContent` = même
+  // valeur (sélectionnable/copiable même tronquée visuellement par le CSS,
+  // voir .attente-nom-fichier dans static/css/attente.css : le texte DOM
+  // sous-jacent reste entier, seul l'affichage est coupé).
+  const nomFichier = texteNomFichierAttente(item);
+  const spanNomFichier = document.createElement('span');
+  spanNomFichier.className = 'attente-nom-fichier';
+  spanNomFichier.textContent = nomFichier;
+  spanNomFichier.title = nomFichier;
+  div.querySelector('.attente-actions')
+    .insertBefore(spanNomFichier, div.querySelector('.attente-actions-principales'));
   div.querySelector('[data-action="attente-monter"]').disabled = !peutMonter;
   div.querySelector('[data-action="attente-descendre"]').disabled = !peutDescendre;
   const boutonCopier = div.querySelector('[data-action="attente-copier-titre"]');
