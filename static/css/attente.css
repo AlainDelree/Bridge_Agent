@@ -62,8 +62,8 @@
    ne passe en multi-lignes (flex-wrap du parent), pour rester lisible sans
    jamais chevaucher les boutons sur un écran étroit. */
 .attente-nom-fichier{flex:1 1 auto;min-width:40px;overflow:hidden;
-  text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:11px;
-  color:#9a978f}
+  text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size: 14px;
+  color: #111}
 /* Boutons monter/descendre (issue #819, ordre manuel) — compacts, regroupés
    à gauche (issue #976) ; désactivés en bord de liste (cf.
    decisionDeplacementAttente), même esprit que les boutons mini du panneau
