@@ -14,10 +14,19 @@
   permissions du fichier de clés, activation de PubkeyAuthentication.
 
   Ce qu'il fait :
+    0. vérifie l'accès Internet sortant (issue #997, point 7) — message clair
+       et arrêt immédiat sinon, plutôt que l'échec cryptique (code 0x8024402c)
+       de l'installation de la capacité OpenSSH.Server sans réseau ;
     1. installe la capacité Windows OpenSSH.Server (Add-WindowsCapability) ;
     2. démarre le service sshd et le passe en démarrage automatique ;
     3. ajoute une règle pare-feu entrante TCP/22 (nom standard Microsoft
        « OpenSSH-Server-In-TCP ») ;
+    3bis. passe la connexion réseau active en catégorie Privée si elle est
+       Publique (issue #997, point 6) — sur un Windows neuf, cette règle
+       pare-feu n'est active QUE pour les réseaux Privé/Domaine : en réseau
+       Public, SSH reste injoignable même quand le script annonce « terminé »
+       (ce réglage est de toute façon exigé plus tard pour le partage
+       CCW_Share, cf. REINSTALLATION_CCW.md) ;
     4. écrit la clé publique CCL (paramètre -ClePub) dans
        C:\ProgramData\ssh\administrators_authorized_keys ;
     5. corrige les permissions de ce fichier (SYSTEM + BUILTIN\Administrators
@@ -61,6 +70,27 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 }
 
 # ---------------------------------------------------------------------------
+# 0bis. Accès Internet — vérifié AVANT d'installer la capacité OpenSSH.Server
+#    (issue #997, point 7). Sans Internet, Add-WindowsCapability échoue avec
+#    le code 0x8024402c, message incompréhensible sans ce contexte. Test
+#    léger (résolution DNS + connexion TCP/443), sans dépendre d'un site en
+#    particulier.
+# ---------------------------------------------------------------------------
+Info 'Vérification de l''accès Internet…'
+$accesInternet = $false
+try {
+    $accesInternet = (Test-NetConnection -ComputerName 'www.microsoft.com' -Port 443 -WarningAction SilentlyContinue -ErrorAction SilentlyContinue).TcpTestSucceeded
+} catch {
+    $accesInternet = $false
+}
+if (-not $accesInternet) {
+    throw ("Aucun accès Internet détecté — vérifie le câble réseau et l'accès Internet avant de " +
+           "relancer ce script. L'installation de la capacité OpenSSH.Server échoue sans Internet " +
+           "(code 0x8024402c), avec un message peu clair (issue #997, point 7).")
+}
+Info 'Accès Internet confirmé.'
+
+# ---------------------------------------------------------------------------
 # 1. OpenSSH Server (capacité Windows).
 # ---------------------------------------------------------------------------
 Info 'Vérification de la capacité OpenSSH.Server…'
@@ -98,6 +128,28 @@ if (-not (Get-NetFirewallRule -Name $NomRegle -ErrorAction SilentlyContinue)) {
         -Enabled True -Direction Inbound -Protocol TCP -Action Allow -LocalPort 22 | Out-Null
 } else {
     Info "Règle pare-feu $NomRegle déjà présente."
+}
+
+# ---------------------------------------------------------------------------
+# 3bis. Catégorie réseau — passée en Privée si Publique (issue #997, point 6).
+#    La règle pare-feu OpenSSH-Server-In-TCP n'est active QUE pour les
+#    réseaux Privé/Domaine : sur un Windows neuf, la connexion est souvent
+#    classée Publique par défaut, et SSH reste alors injoignable (délai
+#    dépassé, ping bloqué aussi) même si ce script annonce « Configuration
+#    SSH terminée ». Ce réglage est de toute façon exigé plus tard pour le
+#    partage CCW_Share (cf. REINSTALLATION_CCW.md) : le poser ici lève le
+#    blocage à la racine plutôt que de seulement élargir la règle.
+# ---------------------------------------------------------------------------
+$profilsPublics = @(Get-NetConnectionProfile -ErrorAction SilentlyContinue |
+    Where-Object { $_.NetworkCategory -eq 'Public' })
+if ($profilsPublics.Count -gt 0) {
+    foreach ($profil in $profilsPublics) {
+        Info "Connexion « $($profil.Name) » classée Publique — passage en Privée (requis pour SSH et CCW_Share)…"
+        Set-NetConnectionProfile -InterfaceIndex $profil.InterfaceIndex -NetworkCategory Private
+    }
+    Info 'Connexion(s) réseau passée(s) en catégorie Privée.'
+} else {
+    Info 'Aucune connexion réseau en catégorie Publique — rien à changer.'
 }
 
 # ---------------------------------------------------------------------------

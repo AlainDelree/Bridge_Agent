@@ -98,12 +98,24 @@ où ce script agit — cette étape-ci vise une désactivation **complète et
 durable au niveau de Windows lui-même**, à effectuer une fois juste après
 l'installation, en admin (PowerShell) :
 
-**a. Service Windows Update** — désactiver et arrêter le service :
+**a. Services Windows Update** — désactiver et arrêter **les deux**
+services `wuauserv` ET `UsoSvc` (Update Orchestrator Service) :
 
 ```powershell
 Stop-Service -Name wuauserv -Force
 Set-Service -Name wuauserv -StartupType Disabled
+Stop-Service -Name UsoSvc -Force
+Set-Service -Name UsoSvc -StartupType Disabled
 ```
+
+> ⚠️ **`UsoSvc` est NÉCESSAIRE, pas seulement `wuauserv` (issue #997, point
+> 5).** Constaté le 09/12/2026 : `wuauserv` seul repassait de `Disabled` à
+> `Manual` après le PREMIER redémarrage (réglage rétabli par Windows). Le
+> réglage n'est resté stable qu'après avoir désactivé `UsoSvc` également,
+> confirmé par un second redémarrage. `provisionner.ps1` (étape 4 de
+> `REINSTALLATION_CCW.md`) désactive désormais les deux automatiquement à
+> chaque exécution — cette étape-ci (désactivation durable, au niveau
+> Windows) reste néanmoins utile pour ne pas en dépendre.
 
 **b. Stratégie de groupe / registre** — désactiver la recherche
 automatique de mises à jour au niveau politique, pour empêcher Windows de
@@ -116,19 +128,17 @@ New-Item -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU" -For
 Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU" -Name "NoAutoUpdate" -Value 1 -Type DWord
 ```
 
-**c. Tâches planifiées** — Windows Update s'appuie aussi sur des tâches
-planifiées indépendantes du service (`UpdateOrchestrator`), qui peuvent
-redéclencher une recherche même service arrêté :
+Les services `wuauserv` + `UsoSvc` et cette clé de registre suffisent
+(issue #997, point 5). **Ne PAS tenter de désactiver aussi les tâches
+planifiées `UpdateOrchestrator`** (`Get-ScheduledTask -TaskPath
+"\Microsoft\Windows\UpdateOrchestrator\*" | Disable-ScheduledTask`) :
+constaté inutile le 09/12/2026, ces tâches sont protégées par le système et
+la commande échoue avec « Access is denied », même en administrateur.
 
-```powershell
-Get-ScheduledTask -TaskPath "\Microsoft\Windows\UpdateOrchestrator\*" |
-    Disable-ScheduledTask
-```
-
-**Vérification** : redémarrer le PC, puis confirmer que le service reste
-à l'état `Stopped`/`Disabled` (`Get-Service wuauserv`) et qu'aucune tâche
-`UpdateOrchestrator` ne repasse à `Ready` (`Get-ScheduledTask -TaskPath
-"\Microsoft\Windows\UpdateOrchestrator\*" | Select TaskName, State`).
+**Vérification** : redémarrer le PC **deux fois** (le premier redémarrage
+peut encore rétablir `wuauserv` en `Manual`, voir l'encadré ci-dessus), puis
+confirmer que les deux services restent à l'état `Stopped`/`Disabled`
+(`Get-Service wuauserv, UsoSvc`).
 
 > Cette désactivation est délibérément agressive (pas de simple report des
 > mises à jour) : la cause du plantage du 27/09/2026 était une mise à jour

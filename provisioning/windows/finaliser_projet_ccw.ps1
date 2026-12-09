@@ -149,16 +149,22 @@ $codeTokens = $LASTEXITCODE
 
 # ---------------------------------------------------------------------------
 # 4. Résumé final, à partir du code renvoyé par mettre_a_jour_tokens_ccw.ps1.
+#    État du service (nssm status) affiché explicitement ici aussi (issue
+#    #997, point 8) — mettre_a_jour_tokens_ccw.ps1 l'affiche déjà au fil de
+#    son exécution ci-dessus, mais le reprendre dans CE résumé final le rend
+#    visible sans avoir à remonter la sortie.
 # ---------------------------------------------------------------------------
+$statutServiceFinal = & nssm status $NomService 2>&1
 Write-Host ''
 Write-Host '======================================================================'
 if ($codeTokens -eq 0) {
     Ok "Projet « $NomProjet » FINALISÉ : tokens posés,"
     Ok "service « $NomService » redémarré — aucune ligne ERROR dans les derniers logs."
-    Ok "Vérif à tout moment : nssm status $NomService  /  Get-Service $NomService"
+    Ok "État du service (nssm status) : $statutServiceFinal"
 } else {
     Avert "Projet « $NomProjet » : les tokens ont été appliqués, mais la"
     Avert "vérification finale n'est pas concluante (code $codeTokens de mettre_a_jour_tokens_ccw.ps1)."
+    Avert "État du service (nssm status) : $statutServiceFinal"
     Avert 'Relis les dernières lignes de log affichées ci-dessus, ou :'
     Avert "  Get-Content (Join-Path $RepDepot 'logs\$NomLog') -Tail 30"
 }

@@ -56,11 +56,19 @@
        creer_projet_ccw_complet.ps1 alignés pareil).
     3. Applique via « nssm set CCW-Watcher AppEnvironmentExtra … » puis
        redémarre le service (« nssm restart CCW-Watcher »).
-    4. Attend quelques secondes, puis affiche les 10 dernières lignes de
+    4. Attend quelques secondes, puis affiche jusqu'aux 10 dernières lignes de
        logs\ccw-service.log pour confirmer immédiatement l'absence d'erreur
-       d'authentification, sans avoir à retaper la commande.
-    5. Résumé final : OK si aucune ligne ERROR dans ces 10 lignes, sinon
-       invite à vérifier manuellement.
+       d'authentification, sans avoir à retaper la commande. Issue #997,
+       point 8 : seules les lignes ÉCRITES APRÈS le redémarrage sont
+       examinées (position de fichier relevée juste avant « nssm restart »)
+       — une ligne d'avant le redémarrage ne peut plus masquer une erreur
+       toute fraîche derrière un faux « Tout semble OK ».
+    5. Affiche l'état du service (« nssm status ») en fin de script (issue
+       #997, point 8), systématiquement — pas seulement sur relance manuelle.
+    6. Résumé final : OK si aucune ligne ERROR/« [identite] » (watcher.py
+       refuse de démarrer sans COMPTE_GITHUB résolu, sys.exit SANS le mot
+       ERROR — issue #997, point 8) dans les lignes postérieures au
+       redémarrage, sinon invite à vérifier manuellement.
 
     Le token en clair n'est JAMAIS affiché à l'écran : il n'existe en clair
     qu'en mémoire, le temps de construire la chaîne, puis les buffers non
@@ -322,7 +330,17 @@ $longueurOauthEcrite = $oauth.Length
 
 # ---------------------------------------------------------------------------
 # 4. Application via NSSM puis redémarrage du service.
+#
+#    Taille du log relevée AVANT le redémarrage (issue #997, point 8) : les
+#    étapes 5/6 ci-dessous ne doivent examiner que ce qui est ÉCRIT APRÈS ce
+#    redémarrage, jamais des lignes antérieures (un faux « Tout semble OK »
+#    a déjà été rendu alors que le watcher refusait de démarrer avec un
+#    message « [identite] Impossible de déterminer… » resté hors des 10
+#    dernières lignes examinées jusqu'ici, datées d'avant ce redémarrage).
 # ---------------------------------------------------------------------------
+$tailleLogAvantRedemarrage = 0
+if (Test-Path $LogService) { $tailleLogAvantRedemarrage = (Get-Item $LogService).Length }
+
 try {
     Info "Écriture de AppEnvironmentExtra sur « $NomService » (PATH + GH_TOKEN + CLAUDE_CODE_OAUTH_TOKEN)…"
     nssm set $NomService AppEnvironmentExtra $lignePath $ligneGh $ligneOauth | Out-Null
@@ -358,23 +376,45 @@ if ($null -eq $oauthRelu -or $oauthRelu.Length -ne $longueurOauthEcrite) {
 $ghRelu = $null; $oauthRelu = $null
 
 # ---------------------------------------------------------------------------
-# 5. Attente puis affichage des dernières lignes de log pour confirmation.
+# 5. Attente puis affichage des lignes de log ÉCRITES DEPUIS le redémarrage
+#    (issue #997, point 8 — voir commentaire de la section 4). Lecture par
+#    position de fichier (pas par date/heure, pas de dépendance au format du
+#    log) : seul ce qui a été ajouté APRÈS $tailleLogAvantRedemarrage est
+#    retenu. Si le fichier est plus COURT qu'avant (rotation du log pendant
+#    le redémarrage, cf. JournalRotatifDate de watcher.py), on relit tout le
+#    fichier courant par repli — il est alors entièrement postérieur au
+#    redémarrage.
 # ---------------------------------------------------------------------------
 Info "Attente de $DelaiSecondes s (démarrage du watcher)…"
 Start-Sleep -Seconds $DelaiSecondes
 
-Write-Host ''
-Info "Dernières $NbLignesLog lignes de $LogService :"
-Write-Host '----------------------------------------------------------------------'
-
-$lignes = @()
+$lignesDepuisRedemarrage = @()
 if (Test-Path $LogService) {
-    $lignes = @(Get-Content -Path $LogService -Encoding UTF8 -Tail $NbLignesLog)
-    if ($lignes.Count -gt 0) {
-        $lignes | ForEach-Object { Write-Host $_ }
+    $tailleActuelle = (Get-Item $LogService).Length
+    if ($tailleActuelle -ge $tailleLogAvantRedemarrage) {
+        $positionDepart = $tailleLogAvantRedemarrage
     } else {
-        Write-Host '(log vide)'
+        # Rotation pendant le redémarrage : tout le fichier courant est postérieur.
+        $positionDepart = 0
     }
+    $flux = [System.IO.File]::Open($LogService, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+    try {
+        $flux.Seek($positionDepart, [System.IO.SeekOrigin]::Begin) | Out-Null
+        $lecteur = New-Object System.IO.StreamReader($flux, [System.Text.Encoding]::UTF8)
+        $contenuNouveau = $lecteur.ReadToEnd()
+    } finally {
+        $flux.Dispose()
+    }
+    $lignesDepuisRedemarrage = @($contenuNouveau -split "`r`n|`r|`n" | Where-Object { $_ -ne '' })
+}
+
+Write-Host ''
+Info "Lignes de $LogService écrites depuis le redémarrage (jusqu'aux $NbLignesLog dernières affichées) :"
+Write-Host '----------------------------------------------------------------------'
+if ($lignesDepuisRedemarrage.Count -gt 0) {
+    $lignesDepuisRedemarrage | Select-Object -Last $NbLignesLog | ForEach-Object { Write-Host $_ }
+} elseif (Test-Path $LogService) {
+    Write-Host '(aucune nouvelle ligne depuis le redémarrage)'
 } else {
     Avert "Fichier de log introuvable : $LogService"
 }
@@ -382,23 +422,38 @@ Write-Host '--------------------------------------------------------------------
 Write-Host ''
 
 # ---------------------------------------------------------------------------
-# 6. Résumé : OK si aucune ligne ERROR dans les lignes affichées ET que le
-#    contrôle de longueur post-redémarrage (4bis) n'a rien signalé.
+# 5bis. État du service (issue #997, point 8) — affiché systématiquement en
+#       fin de script, pas seulement sur demande manuelle.
 # ---------------------------------------------------------------------------
-$erreurs = @($lignes | Where-Object { $_ -match 'ERROR|Bad credentials' })
+$statutService = & nssm status $NomService 2>&1
+Info "État du service « $NomService » (nssm status) : $statutService"
+
+# ---------------------------------------------------------------------------
+# 6. Résumé : OK si aucune ligne ERROR/[identite] dans les lignes examinées
+#    (TOUTES celles écrites depuis le redémarrage, pas seulement les
+#    $NbLignesLog affichées) ET que le contrôle de longueur post-redémarrage
+#    (4bis) n'a rien signalé.
+#
+#    [identite] traité comme une erreur (issue #997, point 8) : le watcher
+#    refuse de démarrer avec un message « [identite] Impossible de
+#    déterminer le compte GitHub autorisé… » (sys.exit, sans le mot ERROR —
+#    voir watcher.py::verifier_identite_demarrage) quand identite_locale.conf
+#    est absent et qu'aucun compte `gh` n'est connecté (voir aussi point 9).
+# ---------------------------------------------------------------------------
+$erreurs = @($lignesDepuisRedemarrage | Where-Object { $_ -match 'ERROR|Bad credentials|\[identite\]' })
 
 if (-not (Test-Path $LogService)) {
-    Avert 'Impossible de confirmer : log absent. Vérifie manuellement (nssm status CCW-Watcher).'
+    Avert "Impossible de confirmer : log absent. Vérifie manuellement (état relevé ci-dessus : $statutService)."
     exit 2
 } elseif ($erreurs.Count -gt 0) {
-    Avert "$($erreurs.Count) ligne(s) suspecte(s) (ERROR / Bad credentials) dans les $NbLignesLog dernières lignes."
-    Avert 'À VÉRIFIER MANUELLEMENT : valeurs de tokens, séparateur, état du service.'
+    Avert "$($erreurs.Count) ligne(s) suspecte(s) (ERROR / Bad credentials / [identite]) depuis le redémarrage."
+    Avert "À VÉRIFIER MANUELLEMENT : valeurs de tokens, séparateur, état du service (nssm status : $statutService)."
     exit 2
 } elseif ($aVerifierLongueur) {
-    Avert 'À VÉRIFIER MANUELLEMENT : longueur d''un jeton relu après redémarrage différente de ce qui a été écrit.'
+    Avert "À VÉRIFIER MANUELLEMENT : longueur d'un jeton relu après redémarrage différente de ce qui a été écrit (nssm status : $statutService)."
     exit 2
 } else {
-    Ok "Tokens mis à jour et service redémarré — aucune ligne ERROR dans les $NbLignesLog dernières lignes."
-    Ok 'Tout semble OK. (Un doute ? Relis le log ci-dessus ou : Get-Content logs\ccw-service.log -Tail 30)'
+    Ok "Tokens mis à jour et service redémarré — aucune ligne ERROR/[identite] depuis le redémarrage."
+    Ok "Tout semble OK (nssm status : $statutService). Un doute ? Relis le log ci-dessus ou : Get-Content logs\ccw-service.log -Tail 30"
     exit 0
 }

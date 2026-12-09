@@ -14,9 +14,11 @@
        DIRECT des installeurs officiels de chaque éditeur (PLUS de dépendance
        à winget pour ces quatre logiciels — voir « Pourquoi plus de winget »
        ci-dessous, issue #658) ;
-    1bis. OpenSSL : installeur autonome officiel (Shining Light Productions)
-       par défaut ; winget n'est tenté que si -TenterWinget est fourni ET
-       réussit (repli automatique sur l'installeur autonome sinon) ;
+    1bis. Visual C++ Redistributable x64 (prérequis silencieux d'OpenSSL sur un
+       Windows vierge, issue #997 point 2), puis OpenSSL : installeur autonome
+       officiel (Shining Light Productions), DERNIÈRE version 3.x résolue
+       dynamiquement (issue #997 point 1) par défaut ; winget n'est tenté que
+       si -TenterWinget est fourni ET réussit (repli automatique sinon) ;
     2. installe pyinstaller (pip) — requis pour les builds .exe délégués ;
     3. installe Claude Code via l'installeur natif officiel (pas de Node.js) :
          irm https://claude.ai/install.ps1 | iex
@@ -27,15 +29,16 @@
        de bootstrap « Projet CCW » (issue #554, 1/3) — clé privée jamais
        exposée hors de la machine, voir section dédiée plus bas ;
     6. écrit configs\ccw.conf (LABEL=for-windows, NOM=ccw, …) ;
-    7. désactive Windows Update (Stop-Service + Disabled + clé de registre
-       NoAutoUpdate) — décision d'Alain suite au plantage ucrtbase.dll du
-       27/09/2026 causé par une mise à jour cumulative (issue #658, point 5) ;
+    7. désactive Windows Update (services wuauserv ET UsoSvc + clé de registre
+       NoAutoUpdate — UsoSvc ajouté issue #997 point 5 : wuauserv seul
+       repassait en Manual après le premier redémarrage) — décision d'Alain
+       suite au plantage ucrtbase.dll du 27/09/2026 (issue #658, point 5) ;
     8. enregistre un vrai service Windows (via NSSM) qui lance le watcher au
        démarrage de la machine (sans session ouverte), avec redémarrage
        automatique en cas d'échec, et un PATH complet (machine + utilisateur
        + WindowsApps) posé dans AppEnvironmentExtra (issue #658, point 1) ;
     9. affiche un résumé récapitulatif complet (logiciels + versions, service,
-       PATH, étapes manuelles restantes).
+       état final Windows Update, PATH, étapes manuelles restantes).
 
   ┌─────────────────────────────────────────────────────────────────────────┐
   │ POURQUOI PLUS DE WINGET (issue #658, réinstallation réelle du            │
@@ -113,7 +116,25 @@ param(
     # défaut depuis l'issue #658 : plus aucune étape obligatoire ne dépend de
     # winget. À fournir seulement pour retester le bootstrap winget sur une
     # future édition Windows (ex. après mise à jour du framework VCLibs).
-    [switch]$TenterWinget
+    [switch]$TenterWinget,
+    # Délai maximum (secondes) pour chaque TÉLÉCHARGEMENT direct (issue #997,
+    # point 3) — avant, aucune limite : un blocage réseau restait silencieux
+    # et infini. Au-delà, erreur explicite nommant le fichier visé.
+    [int]$DelaiTelechargementSecondes = 300,
+    # Délai maximum (secondes) pour chaque INSTALLEUR silencieux lancé par ce
+    # script (issue #997, point 3) — cas réel ayant motivé ce délai :
+    # l'installeur OpenSSL resté bloqué 13 minutes sur un Windows vierge,
+    # attendant une réponse invisible (question Visual C++ Redistributable
+    # absent, en session SSH — voir Installer-VCRedist / point 2). Au-delà,
+    # le processus est arrêté et une erreur explicite nomme l'installeur et
+    # le délai écoulé.
+    [int]$DelaiInstallateurSecondes = 300,
+    # Compte GitHub autorisé à faire traiter des issues par ce PC (issue
+    # #997, point 9) — écrit dans identite_locale.conf (COMPTE_GITHUB=…) s'il
+    # est absent. À défaut, le script tente `gh api user` (repli, seulement
+    # si déjà authentifié à cet instant du provisioning) ; sans l'un ou
+    # l'autre, le fichier reste absent (voir Assurer-IdentiteLocale).
+    [string]$CompteGithub = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -165,6 +186,29 @@ function Rafraichir-Path {
                 [System.Environment]::GetEnvironmentVariable('Path', 'User')
 }
 
+# Lance un installeur et attend sa fin avec un délai MAXIMUM (issue #997,
+# point 3) — contrairement à « Start-Process -Wait », qui attend
+# indéfiniment. Cas réel ayant motivé cette fonction : l'installeur
+# silencieux OpenSSL resté bloqué 13 minutes sur un Windows vierge, en
+# attente d'une réponse à une question Visual C++ Redistributable invisible
+# en session SSH (point 2 — Installer-VCRedist lève ce blocage à la racine,
+# mais un futur blocage similaire sur un AUTRE installeur ne doit plus
+# jamais être silencieux ni infini). Au-delà du délai : le processus est
+# arrêté (Stop-Process -Force) et une erreur explicite nomme l'installeur et
+# le délai écoulé — jamais un blocage muet.
+function Start-ProcessusAvecDelai($FilePath, $ArgumentList, $DelaiSecondes, $Description) {
+    $p = Start-Process -FilePath $FilePath -ArgumentList $ArgumentList -PassThru
+    $termine = $p.WaitForExit($DelaiSecondes * 1000)
+    if (-not $termine) {
+        try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch { }
+        throw ("$Description : délai dépassé ($DelaiSecondes s) sans que l'installeur ne se " +
+               "termine — processus arrêté. Cause probable : une question bloquante invisible " +
+               "(ex. Visual C++ Redistributable absent, voir point 2 de l'issue #997) en session " +
+               "SSH/non interactive.")
+    }
+    return $p.ExitCode
+}
+
 # Convertit un SecureString en texte brut le temps strictement nécessaire,
 # puis libère immédiatement le buffer non managé (BSTR) — même fonction que
 # mettre_a_jour_tokens_ccw.ps1 (dupliquée à l'identique : chaque script CCW
@@ -190,7 +234,7 @@ function Resoudre-AssetGitHubLatest($depot, $motif) {
     $apiUrl = "https://api.github.com/repos/$depot/releases/latest"
     try {
         $release = Invoke-RestMethod -Uri $apiUrl -Headers @{ 'User-Agent' = 'CCW-provisionner' } `
-                                     -UseBasicParsing
+                                     -UseBasicParsing -TimeoutSec $DelaiTelechargementSecondes
     } catch {
         throw "Résolution de la dernière release de $depot échouée : $($_.Exception.Message). Accès Internet sortant requis."
     }
@@ -214,12 +258,12 @@ function Telecharger-AvecCache($url, $sousDossierCache, $nomFichier) {
     }
     Forcer-TLS12
     New-Item -ItemType Directory -Path $dossier -Force | Out-Null
-    Info "Téléchargement de $nomFichier…"
+    Info "Téléchargement de $nomFichier (délai maximum $DelaiTelechargementSecondes s)…"
     try {
-        Invoke-WebRequest -Uri $url -OutFile $chemin -UseBasicParsing
+        Invoke-WebRequest -Uri $url -OutFile $chemin -UseBasicParsing -TimeoutSec $DelaiTelechargementSecondes
     } catch {
         Remove-Item -Path $chemin -Force -ErrorAction SilentlyContinue
-        throw "Téléchargement de $nomFichier échoué : $($_.Exception.Message). Accès Internet sortant requis."
+        throw "Téléchargement de $nomFichier échoué (ou délai de $DelaiTelechargementSecondes s dépassé) : $($_.Exception.Message). Accès Internet sortant requis."
     }
     return $chemin
 }
@@ -543,9 +587,9 @@ function Installer-Git {
     }
     $asset = Resoudre-AssetGitHubLatest 'git-for-windows/git' '*-64-bit.exe'
     $exe   = Telecharger-AvecCache $asset.Url 'git' $asset.Nom
-    Info "Installation de Git $($asset.Version) (silencieux)…"
-    $p = Start-Process -FilePath $exe -ArgumentList '/VERYSILENT /NORESTART /NOCANCEL /SP-' -Wait -PassThru
-    if ($p.ExitCode -ne 0) { throw "Installation de Git a échoué (code $($p.ExitCode))." }
+    Info "Installation de Git $($asset.Version) (silencieux, délai maximum $DelaiInstallateurSecondes s)…"
+    $code = Start-ProcessusAvecDelai $exe '/VERYSILENT /NORESTART /NOCANCEL /SP-' $DelaiInstallateurSecondes 'Installeur Git'
+    if ($code -ne 0) { throw "Installation de Git a échoué (code $code)." }
     Rafraichir-Path
     if (-not (Get-Command git -ErrorAction SilentlyContinue)) { throw "git introuvable après installation." }
     Info 'Git installé.'
@@ -563,9 +607,9 @@ function Installer-GitHubCli {
     }
     $asset = Resoudre-AssetGitHubLatest 'cli/cli' '*windows_amd64.msi'
     $msi   = Telecharger-AvecCache $asset.Url 'gh' $asset.Nom
-    Info "Installation de GitHub CLI $($asset.Version) (silencieux)…"
-    $p = Start-Process -FilePath 'msiexec.exe' -ArgumentList "/i `"$msi`" /quiet /norestart" -Wait -PassThru
-    if ($p.ExitCode -ne 0) { throw "Installation de GitHub CLI a échoué (code $($p.ExitCode))." }
+    Info "Installation de GitHub CLI $($asset.Version) (silencieux, délai maximum $DelaiInstallateurSecondes s)…"
+    $code = Start-ProcessusAvecDelai 'msiexec.exe' "/i `"$msi`" /quiet /norestart" $DelaiInstallateurSecondes 'Installeur GitHub CLI'
+    if ($code -ne 0) { throw "Installation de GitHub CLI a échoué (code $code)." }
     Rafraichir-Path
     if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw "gh introuvable après installation." }
     Info 'GitHub CLI installé.'
@@ -591,9 +635,9 @@ function Installer-Python {
         return
     }
     $exe = Telecharger-AvecCache $script:PythonUrl 'python' $script:PythonNomFichier
-    Info "Installation de Python $($script:PythonVersion) (silencieux, par utilisateur courant)…"
-    $p = Start-Process -FilePath $exe -ArgumentList '/quiet InstallAllUsers=0 PrependPath=1 Include_test=0' -Wait -PassThru
-    if ($p.ExitCode -ne 0) { throw "Installation de Python a échoué (code $($p.ExitCode))." }
+    Info "Installation de Python $($script:PythonVersion) (silencieux, par utilisateur courant, délai maximum $DelaiInstallateurSecondes s)…"
+    $code = Start-ProcessusAvecDelai $exe '/quiet InstallAllUsers=0 PrependPath=1 Include_test=0' $DelaiInstallateurSecondes 'Installeur Python'
+    if ($code -ne 0) { throw "Installation de Python a échoué (code $code)." }
     Rafraichir-Path
     if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
         throw "python introuvable après installation (PrependPath=1 modifie le PATH utilisateur — une reconnexion de session peut être nécessaire)."
@@ -642,19 +686,93 @@ function Installer-Nssm {
 }
 
 # ---------------------------------------------------------------------------
+# 2bis. Visual C++ Redistributable x64 — PRÉREQUIS SILENCIEUX d'OpenSSL sur un
+#    Windows VIERGE (issue #997, point 2). Constat du 09/12/2026 : sur une
+#    machine sans Visual C++ Redistributable (aucun logiciel ne l'ayant encore
+#    installé), l'installeur silencieux d'OpenSSL affiche une question sur ce
+#    prérequis absent — fenêtre INVISIBLE en session SSH (services), qui
+#    bloque le script INDÉFINIMENT (13 minutes constatées, deux process
+#    Win64OpenSSL_Light en attente, aucune sortie). L'installer AVANT OpenSSL
+#    lève ce blocage à la racine plutôt que de seulement le borner (point 3).
+# ---------------------------------------------------------------------------
+$script:VCRedistUrl = 'https://aka.ms/vs/17/release/vc_redist.x64.exe'
+
+# Détection idempotente — clé de registre posée par TOUT Visual C++
+# Redistributable 2015-2022 déjà installé (y compris par un autre logiciel
+# que ce script), sous les deux vues de registre possibles (processus 64
+# bits vs WOW6432Node).
+function Test-VCRedistInstalle {
+    foreach ($cle in 'HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\X64',
+                      'HKLM:\SOFTWARE\WOW6432Node\Microsoft\VisualStudio\14.0\VC\Runtimes\X64') {
+        $valeur = Get-ItemProperty -Path $cle -Name 'Installed' -ErrorAction SilentlyContinue
+        if ($valeur -and $valeur.Installed -eq 1) { return $true }
+    }
+    return $false
+}
+
+function Installer-VCRedist {
+    if (Test-VCRedistInstalle) {
+        Info 'Visual C++ Redistributable x64 déjà présent — installation sautée (idempotent).'
+        return
+    }
+    if ($DryRun) {
+        Info "[DRY-RUN] Téléchargerait et installerait Visual C++ Redistributable x64 ($($script:VCRedistUrl), /install /quiet /norestart)."
+        return
+    }
+    Info 'Installation du Visual C++ Redistributable x64 (prérequis silencieux OpenSSL, issue #997)…'
+    $exe  = Telecharger-AvecCache $script:VCRedistUrl 'vc_redist' 'vc_redist.x64.exe'
+    $code = Start-ProcessusAvecDelai $exe '/install /quiet /norestart' $DelaiInstallateurSecondes 'Installeur Visual C++ Redistributable x64'
+    # Codes de sortie acceptables (issue #997, point 2) : 0 = installé,
+    # 3010 = installé mais redémarrage conseillé (non bloquant pour la suite
+    # du provisioning), 1638 = version plus récente déjà présente (relance).
+    if ($code -notin 0, 3010, 1638) {
+        throw "Installation du Visual C++ Redistributable x64 a échoué (code $code)."
+    }
+    if ($code -eq 3010) {
+        Avert 'Visual C++ Redistributable installé — redémarrage conseillé (code 3010), sans effet bloquant sur la suite du provisioning.'
+    }
+    Info 'Visual C++ Redistributable x64 installé.'
+}
+
+# ---------------------------------------------------------------------------
 # 3. OpenSSL — winget en repli OPTIONNEL (-TenterWinget) ; installeur
-#    autonome officiel par défaut (issue #658, point « OpenSSL »).
+#    autonome officiel par défaut (issue #658, point « OpenSSL »), résolu
+#    DYNAMIQUEMENT sur la série 3.x (issue #997, point 1 — l'ancienne URL
+#    figée Win64OpenSSL_Light-3_4_0.exe a été retirée du site de l'éditeur,
+#    HTTP 404, constaté le 09/12/2026).
 # ---------------------------------------------------------------------------
 
-# OpenSSL — installeur autonome Shining Light Productions (Win64 OpenSSL
-# Light), MÊME éditeur que le paquet winget ShiningLight.OpenSSL.Light
-# utilisé jusqu'ici (repli quand -TenterWinget est absent ou échoue). Version
-# FIXE : slproweb.com ne publie pas de lien "latest" stable comme GitHub
-# Releases — à VÉRIFIER avant chaque réinstallation (~tous les 3 mois) sur
-# https://slproweb.com/products/Win32OpenSSL.html et mettre à jour si besoin.
-$script:OpenSSLVersion    = '3.4.0'
-$script:OpenSSLNomFichier = 'Win64OpenSSL_Light-3_4_0.exe'
-$script:OpenSSLUrl        = "https://slproweb.com/download/$($script:OpenSSLNomFichier)"
+# Shining Light Productions publie la liste de TOUS ses installeurs (avec
+# hash et URL) dans un fichier JSON du dépôt GitHub slproweb/opensslhashes —
+# pas une "release" GitHub (Resoudre-AssetGitHubLatest ne s'applique donc pas
+# ici), d'où une fonction dédiée. Reste volontairement sur la série 3.x
+# (comme avant, 3.4.0) plutôt que de sauter automatiquement sur une 4.x : une
+# montée de version majeure doit rester un choix délibéré et testé (cf.
+# conventions du dépôt sur les dépendances), pas un effet de bord de cette
+# résolution dynamique.
+$script:OpenSSLHashesUrl = 'https://raw.githubusercontent.com/slproweb/opensslhashes/master/win32_openssl_hashes.json'
+
+function Resoudre-DerniereOpenSSL3x {
+    Forcer-TLS12
+    Info 'Résolution de la dernière version OpenSSL 3.x (slproweb/opensslhashes)…'
+    try {
+        $reponse = Invoke-WebRequest -Uri $script:OpenSSLHashesUrl -UseBasicParsing -TimeoutSec $DelaiTelechargementSecondes
+        $json    = $reponse.Content | ConvertFrom-Json
+    } catch {
+        throw ("Résolution de la dernière version OpenSSL 3.x échouée (téléchargement ou lecture de " +
+               "$($script:OpenSSLHashesUrl)) : $($_.Exception.Message). Accès Internet sortant requis — " +
+               "l'éditeur a peut-être aussi changé le format de ce fichier.")
+    }
+    $candidat = $json.files.PSObject.Properties | Where-Object {
+        $_.Value.bits -eq 64 -and $_.Value.arch -eq 'INTEL' -and $_.Value.light -eq $true -and
+        $_.Value.installer -eq 'exe' -and $_.Value.basever -like '3.*'
+    } | Sort-Object { [version]$_.Value.basever } -Descending | Select-Object -First 1
+    if (-not $candidat) {
+        throw ("Aucun installeur OpenSSL 3.x (Win64, Light, .exe) trouvé dans " +
+               "$($script:OpenSSLHashesUrl) — l'éditeur a-t-il changé le format de ce fichier ?")
+    }
+    return [PSCustomObject]@{ Url = $candidat.Value.url; Nom = $candidat.Name; Version = $candidat.Value.basever }
+}
 
 # Résout le chemin de l'exécutable openssl SANS lever d'exception s'il est
 # absent (contrairement à l'ancienne version, qui throw — utilisée maintenant
@@ -695,10 +813,11 @@ function Installer-OpenSSL {
     if ($DryRun) {
         if ($TenterWinget) {
             Info ("[DRY-RUN] Tenterait d'installer OpenSSL via winget (-TenterWinget), " +
-                  "puis replierait sur l'installeur autonome $($script:OpenSSLVersion) en cas d'échec.")
+                  "puis résoudrait dynamiquement et installerait la dernière 3.x en cas d'échec.")
         } else {
-            Info ("[DRY-RUN] Téléchargerait et installerait OpenSSL $($script:OpenSSLVersion) " +
-                  "(installeur autonome Shining Light Productions, /VERYSILENT /NORESTART /SP-).")
+            Info ('[DRY-RUN] Résoudrait dynamiquement la dernière version OpenSSL 3.x ' +
+                  '(slproweb/opensslhashes) puis l''installerait (installeur autonome Shining Light ' +
+                  'Productions, /VERYSILENT /NORESTART /SP-).')
         }
         return
     }
@@ -719,10 +838,11 @@ function Installer-OpenSSL {
         }
     }
 
-    Info "Installation d'OpenSSL $($script:OpenSSLVersion) via l'installeur autonome officiel (silencieux)…"
-    $exe = Telecharger-AvecCache $script:OpenSSLUrl 'openssl' $script:OpenSSLNomFichier
-    $p = Start-Process -FilePath $exe -ArgumentList '/VERYSILENT /NORESTART /SP-' -Wait -PassThru
-    if ($p.ExitCode -ne 0) { throw "Installation d'OpenSSL a échoué (code $($p.ExitCode))." }
+    $asset = Resoudre-DerniereOpenSSL3x
+    Info "Installation d'OpenSSL $($asset.Version) via l'installeur autonome officiel (silencieux, délai maximum $DelaiInstallateurSecondes s)…"
+    $exe  = Telecharger-AvecCache $asset.Url 'openssl' $asset.Nom
+    $code = Start-ProcessusAvecDelai $exe '/VERYSILENT /NORESTART /SP-' $DelaiInstallateurSecondes 'Installeur OpenSSL'
+    if ($code -ne 0) { throw "Installation d'OpenSSL a échoué (code $code)." }
 
     # Comme le paquet winget, cet installeur n'ajoute PAS openssl au PATH
     # automatiquement (constaté empiriquement, issue #555) — Resoudre-OpenSSL
@@ -740,6 +860,7 @@ Installer-Git
 Installer-GitHubCli
 Installer-Python
 Installer-Nssm
+Installer-VCRedist
 Installer-OpenSSL
 
 # ---------------------------------------------------------------------------
@@ -774,8 +895,14 @@ $CheminLocalBin = Join-Path $env:USERPROFILE '.local\bin'
 if ($DryRun) {
     Info "[DRY-RUN] Ajouterait $CheminLocalBin au PATH utilisateur s'il est absent."
 } else {
+    # @(...) : sous Set-StrictMode Latest, une pipeline Where-Object qui ne
+    # trouve AUCUNE correspondance renvoie $null (pas un tableau vide) — sans
+    # ce wrapping, « .Count » plante alors avec « The property 'Count'
+    # cannot be found » (issue #997, point 4b), systématique sur un compte
+    # Windows neuf dont le PATH utilisateur ne contient encore rien de ce
+    # genre.
     $pathUtilisateur = [System.Environment]::GetEnvironmentVariable('Path', 'User')
-    if ((($pathUtilisateur -split ';') | Where-Object { $_ -eq $CheminLocalBin }).Count -eq 0) {
+    if (@($pathUtilisateur -split ';' | Where-Object { $_ -eq $CheminLocalBin }).Count -eq 0) {
         Info "Ajout de $CheminLocalBin au PATH utilisateur (persistant)…"
         [System.Environment]::SetEnvironmentVariable('Path', "$pathUtilisateur;$CheminLocalBin", 'User')
     } else {
@@ -886,6 +1013,56 @@ function Assurer-ClesBootstrap {
 $CheminCleBootstrapPublique = Assurer-ClesBootstrap
 
 # ---------------------------------------------------------------------------
+# 7bis. identite_locale.conf (issue #997, point 9) — fichier propre à CETTE
+#    machine (gitignoré, jamais recréé par un `git clone`, voir identite.py),
+#    qui porte COMPTE_GITHUB : sans lui, verifier_identite_demarrage()
+#    (watcher.py) refuse de démarrer le watcher si `gh` n'est pas authentifié
+#    à cet instant précis du provisioning (cas normal : les tokens ne sont
+#    posés qu'à l'étape SUIVANTE, mettre_a_jour_tokens_ccw.ps1) — message
+#    « [identite] Impossible de déterminer le compte GitHub autorisé… » en
+#    log, constaté le 09/12/2026 et jusqu'ici contourné à la main.
+#    -CompteGithub (paramètre) est la source privilégiée ; à défaut, tentative
+#    via `gh api user` SI déjà authentifié ; sinon le fichier reste absent et
+#    le résumé final (section 11) le signale clairement plutôt que de laisser
+#    découvrir le refus dans les logs.
+# ---------------------------------------------------------------------------
+function Assurer-IdentiteLocale {
+    $cheminIdentite = Join-Path $RepDepot 'identite_locale.conf'
+    if (Test-Path $cheminIdentite) {
+        Info "identite_locale.conf déjà présent ($cheminIdentite) — non modifié (idempotent)."
+        return $cheminIdentite
+    }
+    if ($DryRun) {
+        Info "[DRY-RUN] Écrirait $cheminIdentite (COMPTE_GITHUB=…) s'il est absent."
+        return $cheminIdentite
+    }
+
+    $compte = $CompteGithub
+    if ([string]::IsNullOrWhiteSpace($compte) -and (Get-Command gh -ErrorAction SilentlyContinue)) {
+        try {
+            $sortieGh = & gh api user --jq '.login' 2>$null
+            if ($LASTEXITCODE -eq 0 -and $sortieGh) { $compte = $sortieGh.Trim() }
+        } catch { }
+    }
+
+    if ([string]::IsNullOrWhiteSpace($compte)) {
+        Avert ("identite_locale.conf NON créé (ni -CompteGithub fourni, ni compte « gh » déjà " +
+               "authentifié à cet instant) — le watcher REFUSERA de démarrer (message « [identite] » " +
+               "dans le log) jusqu'à ce que GH_TOKEN soit posé (étape suivante, " +
+               "mettre_a_jour_tokens_ccw.ps1) ou que ce fichier soit créé manuellement : " +
+               "« COMPTE_GITHUB = <login GitHub> » dans $cheminIdentite.")
+        return $null
+    }
+
+    $contenuIdentite = "# identite_locale.conf — généré par provisionner.ps1 (issue #997, point 9).`r`nCOMPTE_GITHUB = $compte`r`n"
+    [System.IO.File]::WriteAllText($cheminIdentite, $contenuIdentite, (New-Object System.Text.UTF8Encoding($false)))
+    Info "identite_locale.conf écrit (COMPTE_GITHUB=$compte)."
+    return $cheminIdentite
+}
+
+$CheminIdentiteLocale = Assurer-IdentiteLocale
+
+# ---------------------------------------------------------------------------
 # 8. Écriture de configs\ccw.conf.
 #    REP_TRAVAIL pointe vers $RepDepot (C:\CCW\Bridge_Agent), le clone du
 #    dépôt déjà utilisé plus haut dans le script — cohérent avec le modèle
@@ -931,33 +1108,47 @@ if ($DryRun) {
 }
 
 # ---------------------------------------------------------------------------
-# 9. Windows Update — DÉSACTIVÉ (issue #658, point 5).
+# 9. Windows Update — DÉSACTIVÉ (issue #658, point 5 ; UsoSvc ajouté par
+#    l'issue #997, même point).
 #
 #    Décision d'Alain suite au plantage ucrtbase.dll du 27/09/2026, causé par
 #    une mise à jour cumulative Windows appliquée automatiquement sur cette
 #    édition d'évaluation. Devient une étape STANDARD du provisioning pour ne
 #    plus avoir à s'en souvenir manuellement à chaque réinstallation.
+#
+#    UsoSvc (Update Orchestrator Service) — issue #997 : constaté le
+#    09/12/2026, wuauserv seul repassait de Disabled à Manual après le
+#    PREMIER redémarrage (réglage rétabli par Windows) ; le réglage n'est
+#    resté stable qu'après avoir désactivé UsoSvc également, confirmé par un
+#    second redémarrage. Les deux services sont donc désormais désactivés
+#    ensemble, et leur état final est repris dans le résumé de fin de script
+#    (section 11) pour rester visible sans avoir à relancer services.msc.
+#
 #    Idempotent : Set-Service -StartupType Disabled et la clé de registre
 #    NoAutoUpdate ne font rien de plus si déjà en place.
 # ---------------------------------------------------------------------------
+$script:ServicesWindowsUpdate = 'wuauserv', 'UsoSvc'
+
 function Desactiver-WindowsUpdate {
     if ($DryRun) {
-        Info ('[DRY-RUN] Arrêterait le service wuauserv, le passerait en StartupType Disabled, ' +
-              'et poserait HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU\NoAutoUpdate=1.')
+        Info ('[DRY-RUN] Arrêterait les services wuauserv et UsoSvc, les passerait en StartupType ' +
+              'Disabled, et poserait HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU\NoAutoUpdate=1.')
         return
     }
-    Info 'Désactivation de Windows Update (décision du 27/09/2026, plantage ucrtbase.dll)…'
-    try {
-        Stop-Service -Name wuauserv -Force -ErrorAction SilentlyContinue
-        Set-Service -Name wuauserv -StartupType Disabled
-    } catch {
-        Avert "Impossible de désactiver le service wuauserv ($($_.Exception.Message)) — à vérifier manuellement (services.msc)."
+    Info 'Désactivation de Windows Update (wuauserv + UsoSvc — décision du 27/09/2026, plantage ucrtbase.dll ; UsoSvc ajouté issue #997)…'
+    foreach ($nomService in $script:ServicesWindowsUpdate) {
+        try {
+            Stop-Service -Name $nomService -Force -ErrorAction SilentlyContinue
+            Set-Service -Name $nomService -StartupType Disabled
+        } catch {
+            Avert "Impossible de désactiver le service $nomService ($($_.Exception.Message)) — à vérifier manuellement (services.msc)."
+        }
     }
     try {
         $cheminAU = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU'
         if (-not (Test-Path $cheminAU)) { New-Item -Path $cheminAU -Force | Out-Null }
         Set-ItemProperty -Path $cheminAU -Name 'NoAutoUpdate' -Value 1 -Type DWord
-        Info 'Windows Update désactivé (service + clé de registre NoAutoUpdate).'
+        Info 'Windows Update désactivé (services wuauserv + UsoSvc + clé de registre NoAutoUpdate).'
     } catch {
         Avert "Impossible de poser la clé de registre NoAutoUpdate ($($_.Exception.Message)) — à vérifier manuellement."
     }
@@ -1013,8 +1204,14 @@ Desactiver-WindowsUpdate
 #     valeur AppEnvironmentExtra, il ne l'étend pas.
 # ---------------------------------------------------------------------------
 $NomService = 'CCW-Watcher'
-$pythonExe  = (Get-Command python -ErrorAction SilentlyContinue).Source
-if (-not $pythonExe) { $pythonExe = 'python' }
+# Get-Command stocké AVANT d'accéder à .Source (issue #997, point 4a) : sous
+# Set-StrictMode Latest, « (Get-Command … -ErrorAction SilentlyContinue).Source »
+# plante quand Get-Command renvoie $null — systématique en -DryRun sur une
+# machine vierge, puisque Installer-Python n'installe rien en simulation. Ce
+# plantage arrêtait -DryRun avant d'afficher les dernières étapes (service,
+# résumé) sur un Windows jamais provisionné.
+$cmdPython  = Get-Command python -ErrorAction SilentlyContinue
+$pythonExe  = if ($cmdPython) { $cmdPython.Source } else { 'python' }
 
 # Fichier de log dédié au service (stdout/stderr capturés par NSSM).
 $RepLogs = Join-Path $RepDepot 'logs'
@@ -1107,6 +1304,27 @@ if ($DryRun) {
 Info "Dépôt cloné dans : $RepDepot"
 Info "Config écrite : $CheminConf"
 Info "Clé publique de bootstrap « Projet CCW » : $CheminCleBootstrapPublique"
+if ($CheminIdentiteLocale) {
+    Info "identite_locale.conf : $CheminIdentiteLocale"
+} elseif (-not $DryRun) {
+    Avert ("identite_locale.conf ABSENT — le watcher refusera de démarrer (message « [identite] ») " +
+           "jusqu'à la pose des tokens (mettre_a_jour_tokens_ccw.ps1) ou sa création manuelle, voir " +
+           "plus haut dans ce journal.")
+}
+Info ''
+Info 'Windows Update (issue #997, point 5 — vérifier ici plutôt que de rouvrir services.msc) :'
+if ($DryRun) {
+    Info '  (état réel non modifié — mode -DryRun)'
+} else {
+    foreach ($nomService in $script:ServicesWindowsUpdate) {
+        $svcWu = Get-Service -Name $nomService -ErrorAction SilentlyContinue
+        if ($svcWu) {
+            Info "  - $nomService : état=$($svcWu.Status), démarrage=$($svcWu.StartType)"
+        } else {
+            Info "  - $nomService : service introuvable."
+        }
+    }
+}
 Info ''
 Info 'ÉTAPES ENCORE MANUELLES (interactives par nature — ne peuvent pas être automatisées) :'
 Info '  1. Authentification Claude Code : claude auth login (interactif),'

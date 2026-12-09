@@ -27,16 +27,38 @@ réinstallation, pas la paire de clés côté CCL.
 > ces fichiers n'est versionné (voir l'étape 7 ci-dessous) : sans cette
 > copie, seul le repli de l'étape 7 (recréation via
 > `creer_projet_ccw_complet.ps1`) permet de reconstituer les projets. Ne pas
-> recopier le contenu de ces fichiers dans cette documentation.
+> recopier le contenu de ces fichiers dans cette documentation. Exporter
+> aussi les tâches planifiées propres à ce PC (ex. les deux tâches
+> Rummikub) — `schtasks /query /tn "<nom>" /xml ONE > <nom>.xml` — pour les
+> réimporter après coup (`schtasks /create /tn "<nom>" /xml <nom>.xml`) : la
+> réinstallation ne les conserve pas.
 
 **Voir `REINSTALLATION_WINDOWS.md` (ce dossier)** pour la procédure complète
 en amont de cette étape : fabrication de la clé USB bootable (source de
 l'ISO, outil recommandé), boot BIOS/UEFI sur ce PC fixe, cas standard vs
 réparation en place (limite « conserver les fichiers personnels »
 seulement), et désactivation complète et durable de Windows Update au
-niveau système (service + stratégie/registre + tâches planifiées) — à ne
-pas confondre avec la désactivation faite par `provisionner.ps1` à l'étape
-4 ci-dessous, qui n'agit qu'au niveau de son propre provisioning.
+niveau système (service + stratégie/registre) — à ne pas confondre avec la
+désactivation faite par `provisionner.ps1` à l'étape 4 ci-dessous, qui
+n'agit qu'au niveau de son propre provisioning.
+
+**Partition NON formatée (réparation en place ou choix délibéré).** Si
+l'installation ne formate pas la partition système, les anciens dossiers de
+la racine survivent (`C:\CCW`, `C:\CCW_Share`, `C:\NSSM`, etc.). Or
+`creer_projet_ccw_complet.ps1` (étape 7) exige un `C:\CCW` **vide** pour
+cloner proprement : formater la partition si possible, sinon supprimer ces
+dossiers avant l'étape 4.
+
+**Nom d'hôte et montage réseau depuis le ThinkPad.** Le nom d'hôte de ce PC
+est utilisé par l'option `domain` du montage CIFS du ThinkPad (partage
+`CCW_Share`, `/etc/fstab` côté Linux) : si la réinstallation change ce nom
+(OOBE non résolu à l'identique), restaurer le même nom d'hôte avant le
+premier montage, ou adapter `/etc/fstab` en conséquence.
+
+**Environnement d'installation en QWERTY.** L'écran OOBE de Windows est en
+disposition QWERTY, pas AZERTY : prévoir des commandes courtes à taper à la
+main (les symboles usuels d'un mot de passe français — `#`, `'`, `$`,
+chiffres en Shift — ne sont pas aux mêmes touches).
 
 **Conséquence de l'expiration de la licence d'évaluation (90 jours).** Une
 fois cette échéance dépassée, Windows redémarre toutes les heures, ce qui
@@ -51,14 +73,23 @@ Une fois Windows installé et une session ouverte, lancer **en admin** (PowerShe
 .\configurer_ssh_ccw.ps1 -ClePub "<contenu de ~/.ssh/ccl_ccw.pub>"
 ```
 
-Ce script active/configure OpenSSH Server côté Windows et installe la clé
-publique fournie dans `authorized_keys` de l'utilisateur SSH (`AlainW`),
-pour permettre à CCL de piloter le PC fixe à distance par clé (sans mot de
-passe) — voir `BRIDGE_AGENT_DOC.md` §16.2.
+Ce script active/configure OpenSSH Server côté Windows, passe la connexion
+réseau active en catégorie **Privée** si elle est encore Publique (sinon la
+règle pare-feu SSH reste inactive — ce réglage est de toute façon exigé
+plus loin pour le partage `CCW_Share`), et installe la clé publique fournie
+dans `authorized_keys` de l'utilisateur SSH (`AlainW`), pour permettre à
+CCL de piloter le PC fixe à distance par clé (sans mot de passe) — voir
+`BRIDGE_AGENT_DOC.md` §16.2.
 
 Le contenu à passer en `-ClePub` est celui de `~/.ssh/ccl_ccw.pub` **sur
 le ThinkPad** (CCL) — la clé publique correspondant à la clé privée
 `~/.ssh/ccl_ccw` mentionnée plus haut, qui elle ne bouge pas.
+
+**Ordre des opérations.** Cette étape a besoin d'un accès Internet sortant
+(la capacité OpenSSH.Server échoue sans lui) et de Windows Update **non
+encore désactivé** à ce stade (le service peut être sollicité par
+l'installation de cette capacité) : la respecter avant l'étape 4
+(provisionnement, qui désactive Windows Update) plutôt que l'inverse.
 
 ### 3. Vérifier la connexion SSH depuis CCL
 
@@ -151,19 +182,40 @@ installe donc désormais Git, GitHub CLI et Python 3.12 par **téléchargement
 direct des installeurs officiels de chaque éditeur** (Git : dernier
 `git-for-windows/git` GitHub Releases ; GitHub CLI : dernier `.msi` `cli/cli` ;
 Python : installeur `python.org`), NSSM par archive `.zip` autonome
-(`nssm.cc`), et OpenSSL par un installeur autonome équivalent au paquet winget
-précédemment utilisé (Shining Light Productions) — winget reste utilisable
-pour OpenSSL en repli optionnel (`-TenterWinget`), mais aucune étape
-obligatoire n'en dépend plus. Le script installe aussi PyInstaller (pip) et
-Claude Code (installeur natif), désactive Windows Update (décision du
+(`nssm.cc`), le Visual C++ Redistributable x64 (`aka.ms/vs/17/release/vc_redist.x64.exe`
+— prérequis silencieux d'OpenSSL sur un Windows vierge, issue #997 point 2,
+voir encadré ci-dessous) puis OpenSSL par un installeur autonome équivalent
+au paquet winget précédemment utilisé (Shining Light Productions), dont la
+version **3.x la plus récente est résolue dynamiquement** à chaque
+exécution (liste JSON publiée par l'éditeur, `slproweb/opensslhashes` —
+issue #997 point 1 : l'ancienne URL figée a fini par être retirée du site de
+l'éditeur) — winget reste utilisable pour OpenSSL en repli optionnel
+(`-TenterWinget`), mais aucune étape obligatoire n'en dépend plus. Chaque
+téléchargement et chaque installeur silencieux est borné par un délai
+maximum (`-DelaiTelechargementSecondes` / `-DelaiInstallateurSecondes`,
+300 s par défaut chacun — issue #997 point 3 : un blocage restait sinon
+silencieux et infini). Le script installe aussi PyInstaller (pip) et
+Claude Code (installeur natif), désactive Windows Update (services
+`wuauserv` **et** `UsoSvc` + clé de registre `NoAutoUpdate` — `UsoSvc` ajouté
+par l'issue #997 point 5, voir encadré ci-dessous — décision initiale du
 27/09/2026, suite à un plantage `ucrtbase.dll` causé par une mise à jour
 cumulative), clone `Bridge_Agent` en lecture seule dans
 `C:\CCW\Bridge_Agent`, génère la paire de clés de bootstrap « Projet CCW »
-(voir étape 8 ci-dessous), écrit `configs\ccw.conf` et enregistre le
-service Windows `CCW-Watcher` via NSSM — avec
+(voir étape 8 ci-dessous), écrit `identite_locale.conf` s'il est absent
+(`COMPTE_GITHUB`, paramètre `-CompteGithub` ou repli sur `gh api user` —
+issue #997 point 9 : sans ce fichier ET sans jeton déjà posé, le watcher
+refuse de démarrer, message `[identite]` dans le log) et `configs\ccw.conf`,
+puis enregistre le service Windows `CCW-Watcher` via NSSM — avec
 son `PATH` complet posé dans `AppEnvironmentExtra` (machine + `.local\bin` du
 compte de service + `WindowsApps`), sans quoi le service ne verrait ni
 `claude.exe` ni les autres exécutables installés en per-user.
+
+> ⚠️ **Visual C++ Redistributable absent sur un Windows vierge (issue #997,
+> point 2).** Sans lui, l'installeur silencieux d'OpenSSL pose une question
+> bloquante dans une fenêtre INVISIBLE en session SSH — constaté le
+> 09/12/2026, 13 minutes de blocage muet avant interruption manuelle.
+> `provisionner.ps1` installe désormais ce prérequis en premier,
+> automatiquement ; plus rien à faire à la main de ce côté.
 
 Un mode `-DryRun` (alias `-WhatIf`) affiche toutes les actions prévues sans
 rien exécuter — utile pour relire le script avant la prochaine vraie
@@ -212,7 +264,12 @@ Le script demande `GH_TOKEN` puis `CLAUDE_CODE_OAUTH_TOKEN` en saisie
 masquée, reconstruit **aussi** la ligne `PATH` (issue #658 — sans elle, le
 `nssm set … AppEnvironmentExtra` de ce script écraserait celle posée par
 `provisionner.ps1`, privant à nouveau le service de `claude.exe`), applique
-les trois lignes au service, et redémarre `CCW-Watcher`.
+les trois lignes au service, et redémarre `CCW-Watcher`. La vérification
+finale (issue #997, point 8) n'examine que les lignes de log écrites
+**après** ce redémarrage (jamais une ligne restée d'avant), traite un refus
+`[identite]` (voir étape 4 — `identite_locale.conf` absent et aucun jeton
+encore posé) comme une erreur au même titre que `ERROR`, et affiche l'état
+du service (`nssm status`) en fin de script.
 
 > **Renouveler un seul jeton (issue #743).** À une saisie interactive comme
 > au mode `-FichierTokens` (utilisé par l'onglet **CCW** de l'interface
@@ -378,6 +435,20 @@ restent demandés **par projet**, à l'intérieur de la boucle : le script
 structure la séquence, il ne contourne pas la saisie. En cas d'échec sur un
 projet, il s'arrête et affiche comment reprendre uniquement les projets
 restants (`-SeulementProjets`).
+
+> **Saisie des tokens contrôlée dès la frappe (issue #997, point 10).**
+> `creer_projet_ccw_complet.ps1` avertit immédiatement si la longueur ou le
+> préfixe d'un jeton saisi semble anormal (ex. `GH_TOKEN` ne commençant pas
+> par `github_pat_`, ou nettement plus court qu'attendu — un copier-coller
+> tronqué), et propose de ressaisir plutôt que de laisser découvrir le
+> problème plus tard via un 401 brut. Un 401 malgré tout intercepté affiche
+> la commande de reprise exacte, limitée à l'étape des tokens, sans recréer
+> le projet : `finaliser_projet_ccw.ps1 -NomProjet <nom>`.
+
+> **`C:\CCW` doit être VIDE avant ce script.** Sur une réinstallation sans
+> formatage (voir l'encadré de l'étape 1), les anciens dossiers de projets
+> survivent et perturbent le clonage — supprimer le contenu de `C:\CCW`
+> avant cette étape si ce n'est pas déjà fait à l'étape 1.
 
 Vérifier ensuite l'état de tous les services (base + dédiés) via
 `provisioning\windows\lister_projets_ccw.ps1`, ou depuis CCL via l'onglet

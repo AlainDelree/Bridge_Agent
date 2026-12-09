@@ -221,7 +221,13 @@ $LignesExistantesExclude = @()
 if (Test-Path $CheminExclude) {
     $LignesExistantesExclude = @(Get-Content -Path $CheminExclude)
 }
-$LignesManquantesExclude = $LignesRequisesExclude | Where-Object { $LignesExistantesExclude -notcontains $_ }
+# @(...) : sous Set-StrictMode Latest, une pipeline Where-Object qui ne
+# trouve AUCUNE correspondance renvoie $null (pas un tableau vide) — sans ce
+# wrapping, « .Count » plante ensuite avec « The property 'Count' cannot be
+# found » (même défaut que provisionner.ps1, issue #997 point 4), ici
+# systématique dès que les deux exclusions sont déjà présentes (ex. relance
+# du script sur un clone déjà configuré).
+$LignesManquantesExclude = @($LignesRequisesExclude | Where-Object { $LignesExistantesExclude -notcontains $_ })
 if ($LignesManquantesExclude.Count -gt 0) {
     Add-Content -Path $CheminExclude -Value $LignesManquantesExclude
     Info "Exclusions locales ajoutées à .git\info\exclude : $($LignesManquantesExclude -join ', ')"
@@ -303,8 +309,12 @@ if (-not (Get-Command nssm -ErrorAction SilentlyContinue)) {
     throw 'nssm introuvable dans le PATH — provisionner.ps1 doit avoir été exécuté au préalable.'
 }
 
-$pythonExe = (Get-Command python -ErrorAction SilentlyContinue).Source
-if (-not $pythonExe) { $pythonExe = 'python' }
+# Get-Command stocké AVANT d'accéder à .Source (issue #997, point 4a — même
+# défaut que provisionner.ps1) : sous Set-StrictMode Latest, accéder à
+# « .Source » sur un résultat $null (Get-Command qui ne trouve rien) plante
+# au lieu de renvoyer $null.
+$cmdPython = Get-Command python -ErrorAction SilentlyContinue
+$pythonExe = if ($cmdPython) { $cmdPython.Source } else { 'python' }
 
 # Chemin ABSOLU vers le watcher partagé, dans le clone Bridge_Agent (jamais dans
 # le clone du projet). Bridge_Agent doit avoir été provisionné au préalable
