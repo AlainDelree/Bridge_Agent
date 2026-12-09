@@ -5,7 +5,10 @@
 #   Ex.  watcher@alchess  ->  %i = "alchess"  ->  configs/alchess.conf
 #
 # Installation : voir installer_services.sh (copie ce fichier dans
-# ~/.config/systemd/user/, daemon-reload, enable --now, enable-linger).
+# ~/.config/systemd/user/, daemon-reload, start, enable-linger — JAMAIS
+# `enable` depuis l'issue #682 : le démarrage normal d'un watcher passe par
+# le bouton « Lancer » de l'interface ou le dépôt d'une issue, pas par ce
+# service — voir l'en-tête d'installer_services.sh).
 #
 # Restart=on-failure + SuccessExitStatus=42 43 (issue #596, complété #908) :
 # le watcher s'éteint proprement avec le code 42 après une période

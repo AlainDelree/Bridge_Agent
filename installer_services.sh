@@ -3,9 +3,10 @@
 # installer_services.sh — Installe les watchers du bridge en services
 # systemd --user (issue #119, réactivé et corrigé par l'issue #596).
 #
-# But : chaque watcher de projet actif tourne comme service utilisateur, avec
-#   - démarrage automatique à l'ouverture de session (WantedBy=default.target)
-#   - démarrage dès le boot, sans session ouverte, grâce au linger utilisateur
+# But : chaque watcher de projet actif tourne comme service utilisateur,
+#   installé et DÉMARRÉ par ce script (jamais ACTIVÉ — `systemctl --user
+#   enable` n'est jamais appelé, voir le bloc MODE DE LANCEMENT ci-dessous),
+#   avec
 #   - redémarrage automatique en cas de crash (Restart=on-failure, RestartSec=10)
 #     SANS relancer un watcher qui s'est éteint proprement pour inactivité
 #     (SuccessExitStatus=42, constante EXIT_INACTIVITE) ni un watcher refusé
@@ -13,8 +14,15 @@
 #     (SuccessExitStatus=43, constante EXIT_VERROU_DEJA_PRIS, issue #908) —
 #     voir systemd/watcher@.service et watcher.py
 #
-# Plus besoin de cliquer « Lancer watcher » dans l'interface après un
-# redémarrage du PC ou un crash : systemd s'en charge.
+# Depuis l'issue #682 (voir le bloc ci-dessous) : CE SERVICE N'EST PLUS LE
+# MODE DE DÉMARRAGE NORMAL des watchers — ni à l'ouverture de session, ni au
+# boot. Un watcher démarre désormais via le bouton « Lancer » de
+# l'interface, ou automatiquement au dépôt d'une issue (démarrage à la
+# demande, app/watchers.py) — toujours un clic ou une issue, jamais systemd
+# seul. Ce script reste utile pour tester Restart=on-failure/le linger
+# indépendamment de l'interface (issue #999, correction du commentaire —
+# ce comportement n'a pas changé depuis #682, seule cette description
+# d'en-tête était restée périmée).
 #
 # ─────────────────────────────────────────────────────────────────────────────
 # MODE DE LANCEMENT SÉPARÉ DE CELUI DE L'INTERFACE (issue #682)

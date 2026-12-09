@@ -185,6 +185,19 @@ export function enAttenteWatcherEteint(enFile, watcherActif) {
   return (enFile || 0) > 0 && !watcherActif;
 }
 
+// Compte à transmettre à enAttenteWatcherEteint (issue #999) — restreint aux
+// SEULES issues for-linux, jamais for-windows : c'est le watcher CCL qui est
+// surveillé ici, pas le service CCW du projet (ou le canal central
+// for-windows/Bridge_Agent), qui traite les issues for-windows indépendamment
+// de l'état du watcher CCL. `resume` : objet renvoyé par resumeProjetMonitoring
+// (app.js, via le pont) — { enCours, enFile, enFileLinux }. Constat du
+// 09/12/2026 : une issue for-windows de Scrabble en file affichait à tort
+// « 1 en file, watcher éteint » alors que le watcher CCL de Scrabble n'avait
+// aucune raison de la traiter.
+export function enFilePourAlerteWatcher(resume) {
+  return (resume && resume.enFileLinux) || 0;
+}
+
 // `depuisMs` : ancienneté (ms) du dernier instant où enAttenteWatcherEteint
 // est devenue vraie EN CONTINU pour ce projet — null si la condition n'est
 // pas réunie à cet instant. True seulement une fois le délai de grâce dépassé.
@@ -387,11 +400,16 @@ function evaluerAlertesWatchers(watchersMap) {
   const dict = {};
   noms.forEach(function(nom) {
     const actif = !!(watchersMap[nom] && watchersMap[nom].actif);
-    const resume = appelerAncien('resumeProjetMonitoring', nom) || { enCours: 0, enFile: 0 };
-    if (!enAttenteWatcherEteint(resume.enFile, actif)) {
+    const resume = appelerAncien('resumeProjetMonitoring', nom) || { enCours: 0, enFile: 0, enFileLinux: 0 };
+    // issue #999 : le déclenchement ET le nombre affiché par l'alerte ne
+    // comptent que les issues for-linux (enFilePourAlerteWatcher) — DISTINCT
+    // de resume.enFile (les deux types), utilisé par ailleurs pour la ligne
+    // « N en cours, N en file » du panneau (rendrePanneauLateralMonitoring).
+    const enFileAlerte = enFilePourAlerteWatcher(resume);
+    if (!enAttenteWatcherEteint(enFileAlerte, actif)) {
       referenceAlerteWatcherMs.delete(nom);
       episodeAlerteWatcherSignale.delete(nom);
-      dict[nom] = { alerte: false, enFile: resume.enFile };
+      dict[nom] = { alerte: false, enFile: enFileAlerte };
       return;
     }
     if (!referenceAlerteWatcherMs.has(nom)) referenceAlerteWatcherMs.set(nom, maintenant);
@@ -399,11 +417,11 @@ function evaluerAlertesWatchers(watchersMap) {
     if (doitNotifierAlerteWatcher(alerte, !!episodeAlerteWatcherSignale.get(nom))) {
       episodeAlerteWatcherSignale.set(nom, true);
       toasts.avertissement(
-        '⚠️ Projet « ' + nom + ' » : ' + texteAlerteWatcher(resume.enFile) + '.',
+        '⚠️ Projet « ' + nom + ' » : ' + texteAlerteWatcher(enFileAlerte) + '.',
         true, { cle: 'alerte-watcher-' + nom },
       );
     }
-    dict[nom] = { alerte: alerte, enFile: resume.enFile };
+    dict[nom] = { alerte: alerte, enFile: enFileAlerte };
   });
   store.set('alertesWatchers', dict);
 }
@@ -438,8 +456,13 @@ async function rendrePanneauLateralMonitoring() {
   noms.forEach(function(nom) {
     const actif = !!(watchersMap[nom] && watchersMap[nom].actif);
     if (!actif) cclEteints.push(nom); else cclActifs.push(nom);
-    const resume = appelerAncien('resumeProjetMonitoring', nom) || { enCours: 0, enFile: 0 };
+    const resume = appelerAncien('resumeProjetMonitoring', nom) || { enCours: 0, enFile: 0, enFileLinux: 0 };
     const enAlerte = !!(alertesWatchers[nom] && alertesWatchers[nom].alerte);
+    // issue #999 : le nombre affiché sur CETTE ligne d'alerte vient du MÊME
+    // calcul filtré (for-linux uniquement) que le badge projet d'app.js —
+    // jamais resume.enFile (les deux types), réservé à la ligne
+    // « N en cours, N en file » juste en dessous.
+    const enFileAlerteLigne = (alertesWatchers[nom] && alertesWatchers[nom].enFile) || 0;
     // Issue #952 : visibilité panne réseau — champs purement locaux côté
     // watcher (fichier marqueur + comptage de fichiers), déjà portés par
     // l'UNIQUE lecture périodique de /watchers (aucun appel GitHub de plus).
@@ -465,7 +488,7 @@ async function rendrePanneauLateralMonitoring() {
           + '</div>'
           + '<div class="pl-sous-projet">' + resume.enCours + ' en cours, ' + resume.enFile + ' en file</div>'
           + (enAlerte
-              ? '<div class="pl-alerte-watcher">⚠️ ' + dom.echapperHtml(texteAlerteWatcher(resume.enFile)) + '</div>'
+              ? '<div class="pl-alerte-watcher">⚠️ ' + dom.echapperHtml(texteAlerteWatcher(enFileAlerteLigne)) + '</div>'
               : '')
           + (enPanneReseau || nbEnAttente
               ? '<div class="pl-alerte-watcher">⚠️ en attente du réseau — '

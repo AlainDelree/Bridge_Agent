@@ -33,12 +33,18 @@
        NoAutoUpdate — UsoSvc ajouté issue #997 point 5 : wuauserv seul
        repassait en Manual après le premier redémarrage) — décision d'Alain
        suite au plantage ucrtbase.dll du 27/09/2026 (issue #658, point 5) ;
+    7bis. règle le fuseau horaire (-FuseauHoraire, défaut Romance Standard
+       Time), passe le service de temps w32time en démarrage automatique,
+       configure un serveur NTP (-ServeurTemps, défaut time.windows.com) et
+       force une synchronisation — un échec de synchronisation produit un
+       avertissement explicite, jamais un silence (issue #999, point 1) ;
     8. enregistre un vrai service Windows (via NSSM) qui lance le watcher au
        démarrage de la machine (sans session ouverte), avec redémarrage
        automatique en cas d'échec, et un PATH complet (machine + utilisateur
        + WindowsApps) posé dans AppEnvironmentExtra (issue #658, point 1) ;
     9. affiche un résumé récapitulatif complet (logiciels + versions, service,
-       état final Windows Update, PATH, étapes manuelles restantes).
+       état final Windows Update, heure et fuseau horaire, PATH, étapes
+       manuelles restantes).
 
   ┌─────────────────────────────────────────────────────────────────────────┐
   │ POURQUOI PLUS DE WINGET (issue #658, réinstallation réelle du            │
@@ -134,7 +140,17 @@ param(
     # est absent. À défaut, le script tente `gh api user` (repli, seulement
     # si déjà authentifié à cet instant du provisioning) ; sans l'un ou
     # l'autre, le fichier reste absent (voir Assurer-IdentiteLocale).
-    [string]$CompteGithub = ''
+    [string]$CompteGithub = '',
+    # Fuseau horaire du PC (issue #999, point 1) — identifiant Windows
+    # (`tzutil /l` pour la liste). Défaut : fuseau d'Alain (Europe
+    # continentale). Constat du 09/12/2026 : le PC restait sur le fuseau par
+    # défaut d'une image Windows vierge (Pacifique), sans aucun signal
+    # visible, faussant journaux, dates de commit et heures de tâches
+    # planifiées.
+    [string]$FuseauHoraire = 'Romance Standard Time',
+    # Serveur de temps NTP (issue #999, point 1) — défaut : serveur public
+    # Microsoft. Voir Configurer-HeureFuseau.
+    [string]$ServeurTemps = 'time.windows.com'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -1157,6 +1173,89 @@ function Desactiver-WindowsUpdate {
 Desactiver-WindowsUpdate
 
 # ---------------------------------------------------------------------------
+# 9bis. Heure et fuseau horaire du PC (issue #999, point 1).
+#
+#    Constat du 09/12/2026 : après la réinstallation Windows, le PC était
+#    resté sur le fuseau PAR DÉFAUT d'une image vierge (Pacifique), avec une
+#    horloge en retard de 9 heures, et le service de temps Windows
+#    (w32time) ARRÊTÉ, sans serveur NTP configuré — journaux, dates de
+#    commit et heures de tâches planifiées tous faux, SANS AUCUN signal
+#    visible (aucune erreur, aucun avertissement à l'écran).
+#
+#    -FuseauHoraire (défaut Romance Standard Time) et -ServeurTemps (défaut
+#    time.windows.com) sont réglables si cette machine change de fuseau ou
+#    de politique réseau — voir le bloc param() en tête de fichier.
+#
+#    Idempotent : Set-TimeZone/Set-Service ne font rien de plus si déjà en
+#    place ; w32tm /config et /resync sont sans effet destructeur si déjà
+#    réglés à l'identique.
+#
+#    Un échec de SYNCHRONISATION (w32tm /resync) ne doit JAMAIS rester
+#    silencieux : avertissement explicite ici ET repris dans le résumé final
+#    (section 11) — jamais une heure fausse découverte seulement plus tard,
+#    via les journaux ou l'horodatage d'un commit.
+# ---------------------------------------------------------------------------
+$script:EtatHeureFuseau = $null   # rempli par Configurer-HeureFuseau, lu par le résumé final.
+
+function Configurer-HeureFuseau {
+    if ($DryRun) {
+        Info ("[DRY-RUN] Réglerait le fuseau horaire sur '$FuseauHoraire', passerait le service w32time " +
+              "en démarrage automatique (puis le démarrerait), configurerait le serveur de temps " +
+              "'$ServeurTemps' (w32tm /config /manualpeerlist /syncfromflags:manual /reliable:yes /update), " +
+              "puis forcerait une synchronisation (w32tm /resync).")
+        return
+    }
+
+    Info "Réglage du fuseau horaire sur '$FuseauHoraire'…"
+    try {
+        Set-TimeZone -Id $FuseauHoraire
+    } catch {
+        Avert ("Impossible de régler le fuseau horaire '$FuseauHoraire' ($($_.Exception.Message)) — " +
+               "à vérifier manuellement (« tzutil /l » pour la liste des identifiants valides).")
+    }
+
+    Info 'Passage du service de temps Windows (w32time) en démarrage automatique…'
+    try {
+        Set-Service -Name 'w32time' -StartupType Automatic
+        Start-Service -Name 'w32time' -ErrorAction SilentlyContinue
+    } catch {
+        Avert "Impossible de démarrer/configurer le service w32time ($($_.Exception.Message)) — à vérifier manuellement (services.msc)."
+    }
+
+    Info "Configuration du serveur de temps '$ServeurTemps'…"
+    try {
+        w32tm /config /manualpeerlist:$ServeurTemps /syncfromflags:manual /reliable:yes /update | Out-Null
+    } catch {
+        Avert "Configuration du serveur de temps '$ServeurTemps' échouée ($($_.Exception.Message))."
+    }
+
+    Info 'Synchronisation de l''horloge (w32tm /resync)…'
+    $syncReussie = $false
+    try {
+        w32tm /resync /nowait | Out-Null
+        $syncReussie = ($LASTEXITCODE -eq 0)
+    } catch {
+        $syncReussie = $false
+    }
+    if (-not $syncReussie) {
+        Avert ("ÉCHEC de la synchronisation de l'horloge (w32tm /resync, code $LASTEXITCODE) — l'heure du " +
+               "PC peut rester FAUSSE malgré la configuration ci-dessus (cause possible : pare-feu/réseau " +
+               "bloquant le port NTP 123 sortant vers '$ServeurTemps'). À vérifier manuellement : " +
+               "« w32tm /query /status ».")
+    } else {
+        Info 'Synchronisation de l''horloge réussie.'
+    }
+
+    $script:EtatHeureFuseau = [PSCustomObject]@{
+        FuseauConfigure = $FuseauHoraire
+        ServeurTemps    = $ServeurTemps
+        SyncReussie     = $syncReussie
+    }
+}
+
+Configurer-HeureFuseau
+
+# ---------------------------------------------------------------------------
 # 10. Service Windows (NSSM) : lance le watcher au démarrage de la machine
 #     (sans session ouverte), avec redémarrage automatique en cas d'échec.
 #
@@ -1323,6 +1422,24 @@ if ($DryRun) {
         } else {
             Info "  - $nomService : service introuvable."
         }
+    }
+}
+Info ''
+Info 'Heure et fuseau horaire (issue #999, point 1) :'
+if ($DryRun) {
+    Info '  (état réel non modifié — mode -DryRun)'
+} else {
+    try {
+        $fuseauActuel = Get-TimeZone
+        Info "  Fuseau       : $($fuseauActuel.Id) ($($fuseauActuel.DisplayName))"
+    } catch {
+        Avert "  Impossible de lire le fuseau horaire actuel ($($_.Exception.Message))."
+    }
+    Info "  Heure locale : $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss (zzz)')"
+    if ($script:EtatHeureFuseau -and -not $script:EtatHeureFuseau.SyncReussie) {
+        Avert ("  Synchronisation NTP ÉCHOUÉE lors du provisioning (serveur " +
+               "'$($script:EtatHeureFuseau.ServeurTemps)') — NE PAS FAIRE CONFIANCE à cette heure sans " +
+               "vérification manuelle (« w32tm /query /status »).")
     }
 }
 Info ''

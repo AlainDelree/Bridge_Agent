@@ -409,9 +409,16 @@ la sélection comme avant, volontairement hors périmètre de ce correctif.
 Calculée à CHAQUE lecture de `/watchers` (`panneau_lateral.js::rafraichirWatchersPartages`,
 §1 — tourne en continu dès le chargement de la page, panneau Infrastructure
 ouvert ou non) : `evaluerAlertesWatchers(watchersMap)` croise, pour chaque
-projet, `resumeProjetMonitoring(nom).enFile` (déjà en mémoire, §1) et
-`watchersMap[nom].actif` — AUCUN appel GitHub ni réseau supplémentaire,
-exactement comme les compteurs « en cours/en file » existants. Un point de
+projet, `enFilePourAlerteWatcher(resumeProjetMonitoring(nom))` (déjà en
+mémoire, §1) et `watchersMap[nom].actif` — AUCUN appel GitHub ni réseau
+supplémentaire, exactement comme les compteurs « en cours/en file »
+existants. **Depuis l'issue #999** : ce compte ne retient QUE les issues
+for-linux (champ `enFileLinux` de `resumeProjetMonitoring`, DISTINCT de
+`enFile` qui compte les deux types) — c'est le watcher CCL qui est
+surveillé ici, jamais le service CCW du projet (ou le canal central
+for-windows/Bridge_Agent), qui traite les issues for-windows indépendamment
+de l'état du watcher CCL. L'affichage « N en cours, N en file » du panneau
+(résumé §1) continue, lui, de compter les deux types. Un point de
 départ de grâce par projet (60s, `DELAI_GRACE_ALERTE_WATCHER_MS`) est réarmé
 dès que la condition (en file + watcher éteint) cesse d'être réunie — évite
 une fausse alerte pendant la fenêtre où `redemarrer_si_eteint`

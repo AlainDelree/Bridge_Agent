@@ -1420,8 +1420,18 @@ function executerRemplacementLigneIssue(ligneAncienne, it) {
 // renseigné — ce MIROIR est alimenté par static/js/resultats.js, issue #627) ;
 // « en file » = même filtre mais sans ACK connu — soit réellement en attente,
 // soit parce que le timing n'a simplement pas encore été chargé pour ce projet.
+// enFileLinux (issue #999) : même compte « en file », restreint aux SEULES
+// issues for-linux — c'est le watcher CCL qui reste silencieux quand il n'a
+// rien à traiter, jamais le volume for-windows (traité par le service CCW du
+// projet, ou par le canal central for-windows/Bridge_Agent) : une issue
+// for-windows en file ne doit jamais déclencher l'alerte « watcher éteint »
+// du watcher CCL (panneau_lateral.js::evaluerAlertesWatchers — constat du
+// 09/12/2026, une issue for-windows de Scrabble en file affichait à tort
+// « 1 en file, watcher éteint » alors que le watcher CCW de Scrabble
+// tournait). enFile (les deux types) reste inchangé pour l'affichage
+// « N en cours, N en file » du panneau.
 function resumeProjetMonitoring(nom) {
-  let enCours = 0, enFile = 0;
+  let enCours = 0, enFile = 0, enFileLinux = 0;
   listeIssuesResultats.forEach(it => {
     if (it.projet !== nom) return;
     if ((it.state || '').toUpperCase() !== 'OPEN') return;
@@ -1429,9 +1439,14 @@ function resumeProjetMonitoring(nom) {
     if (!noms.includes('for-linux') && !noms.includes('for-windows')) return;
     if (noms.includes('done') || noms.includes('needs-human')) return;
     const t = timingIssues[cleTiming(nom, it.number)];
-    if (t && t.debut) enCours++; else enFile++;
+    if (t && t.debut) {
+      enCours++;
+    } else {
+      enFile++;
+      if (noms.includes('for-linux')) enFileLinux++;
+    }
   });
-  return {enCours: enCours, enFile: enFile};
+  return {enCours: enCours, enFile: enFile, enFileLinux: enFileLinux};
 }
 
 // Sélection courante (projet/numéro + issue correspondante dans

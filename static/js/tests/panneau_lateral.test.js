@@ -12,7 +12,7 @@ import {
   selectionnerWatchersActifsARelancer, resumerRelanceActifs, relancerSequentiellement,
   sidebarDemarrerWatcherInbox,
   enAttenteWatcherEteint, fautAlerterWatcherEteint, doitNotifierAlerteWatcher,
-  texteAlerteWatcher, DELAI_GRACE_ALERTE_WATCHER_MS,
+  texteAlerteWatcher, DELAI_GRACE_ALERTE_WATCHER_MS, enFilePourAlerteWatcher,
 } from '../panneau_lateral.js';
 import { api } from '../socle/api.js';
 
@@ -238,4 +238,32 @@ test('doitNotifierAlerteWatcher : alerte pas (encore) active → jamais de notif
 test('texteAlerteWatcher : formulation attendue', () => {
   assert.equal(texteAlerteWatcher(1), '1 en file, watcher éteint');
   assert.equal(texteAlerteWatcher(3), '3 en file, watcher éteint');
+});
+
+// ─── enFilePourAlerteWatcher : ne compte que les issues for-linux (#999) ───
+// Constat du 09/12/2026 : une issue for-windows de Scrabble en file faisait
+// afficher « 1 en file, watcher éteint » alors que le watcher CCL de Scrabble
+// n'avait aucune raison de la traiter (c'est le service CCW du projet qui
+// s'en charge). Le scénario complet enchaîne enFilePourAlerteWatcher puis
+// enAttenteWatcherEteint, comme le fait evaluerAlertesWatchers.
+
+test('enFilePourAlerteWatcher : ne retient que enFileLinux, jamais enFile (les deux types)', () => {
+  assert.equal(enFilePourAlerteWatcher({ enCours: 0, enFile: 1, enFileLinux: 0 }), 0);
+  assert.equal(enFilePourAlerteWatcher({ enCours: 0, enFile: 2, enFileLinux: 1 }), 1);
+});
+
+test('enFilePourAlerteWatcher : resume absent ou enFileLinux manquant → 0', () => {
+  assert.equal(enFilePourAlerteWatcher(undefined), 0);
+  assert.equal(enFilePourAlerteWatcher({ enCours: 0, enFile: 0 }), 0);
+});
+
+test('issue #999 — une seule issue for-windows en file, watcher CCL éteint → pas d\'alerte (cas réel Scrabble du 09/12/2026)', () => {
+  const resume = { enCours: 0, enFile: 1, enFileLinux: 0 }; // 1 issue for-windows, 0 for-linux
+  assert.equal(enAttenteWatcherEteint(enFilePourAlerteWatcher(resume), false), false);
+});
+
+test('issue #999 — une issue for-linux ET une for-windows en file, watcher CCL éteint → alerte, nombre = for-linux seul', () => {
+  const resume = { enCours: 0, enFile: 2, enFileLinux: 1 };
+  assert.equal(enAttenteWatcherEteint(enFilePourAlerteWatcher(resume), false), true);
+  assert.equal(texteAlerteWatcher(enFilePourAlerteWatcher(resume)), '1 en file, watcher éteint');
 });

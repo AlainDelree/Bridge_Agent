@@ -454,6 +454,27 @@ Vérifier ensuite l'état de tous les services (base + dédiés) via
 `provisioning\windows\lister_projets_ccw.ps1`, ou depuis CCL via l'onglet
 **CCW** de l'interface web.
 
+### 7bis. Vérifier chaque token par une issue de test for-windows (lecture seule)
+
+Une fois les tokens posés pour **tous** les projets CCW (le service de base
+de l'étape 5 **et** chaque service dédié recréé à l'étape 7), déposer **une
+issue `for-windows` de test, en mode lecture**, sur chacun des dépôts
+suivants : `actualise`, `rummikub`, `scrabble` (projets dédiés) **et**
+`Bridge_Agent` (canal central du service de base `CCW-Watcher`) — puis
+vérifier, pour **chacune**, que le résultat est bien publié en commentaire
+et l'issue fermée.
+
+**Raison (constat du 09/12/2026).** Un jeton GitHub qui peut **lire** une
+issue mais pas y **écrire** (permission insuffisante, ou jeton dédié
+révoqué/mal copié à l'étape 5/7) ne se révèle qu'à la **première** issue
+réellement traitée — jamais avant, ni dans aucun résumé de provisioning. Ce
+jour-là, le service CCW de Scrabble a répété toutes les 12 secondes, en
+boucle et sans jamais aboutir, « `Resource not accessible by personal
+access token (addComment)` » dans son journal, jusqu'à correction manuelle
+du jeton. Une issue de test minimale, en lecture seule (sans risque pour le
+projet), immédiatement après la pose des tokens, détecte ce défaut avant
+qu'il ne bloque une vraie tâche confiée à CCW.
+
 ### 8. Paire de clés de bootstrap « Projet CCW » (issue #554, 1/3)
 
 `provisionner.ps1` (étape 4 ci-dessus) génère automatiquement, la première
@@ -556,6 +577,37 @@ git -C <REP_TRAVAIL> branch -d worktree-issue-<N>       # -D si jamais mergée e
 > ⚠️ `--force` et `branch -D` jettent définitivement les modifications non
 > commitées ou non mergées : relire `git log`/`git status` du worktree avant.
 > Voir aussi `WORKTREES.md` (« Worktree orphelin ») pour le contexte complet.
+
+---
+
+## Liste de contrôle de fin de réinstallation
+
+- [ ] Service(s) à l'état `running` (étapes 6 et 7 ci-dessus).
+- [ ] Issue de test `for-windows` (lecture seule) traitée avec succès et
+      commentée sur **chacun** des projets CCW, tokens posés (étape 7bis).
+- [ ] **Heure et fuseau horaire corrects** (issue #999, point 1) : relire la
+      section « Heure et fuseau horaire » du résumé final de
+      `provisionner.ps1` (étape 4) — un fuseau par défaut ou une
+      synchronisation NTP en échec ne produisent **aucune autre erreur
+      visible**, seuls des journaux et des dates de commit silencieusement
+      faux. Au besoin, vérifier directement sur le PC : `Get-Date`,
+      `Get-TimeZone`, `w32tm /query /status`.
+- [ ] Clé publique de bootstrap « Projet CCW » récupérée côté CCL si cette
+      case est utilisée (étape 8).
+- [ ] Aucun worktree orphelin oublié (étape 9).
+
+> ℹ️ **Ligne « notification sautée … `secret_notifications.bin`
+> introuvable » dans les journaux CCW — normale sur ce PC.** Ce secret
+> (`configs/secret_notifications.bin`) n'est créé que par `create_app()`,
+> c'est-à-dire seulement là où tourne l'interface web `new_issue.py` — or
+> le PC fixe CCW n'a **pas** d'interface locale (voir `CONTEXTE.md` : seul
+> le ThinkPad fait tourner `new_issue.py` en permanence ; voir aussi
+> `ARCHITECTURE.md`, section notifications). `scripts/traitement_fin.py` et
+> `scripts/watcher_issues_inbox.py` relisent ce fichier à chaque appel pour
+> notifier une interface locale éventuelle, et sautent l'appel
+> silencieusement (une ligne de journal, jamais d'exception) s'il est
+> absent ou illisible — c'est exactement ce qui se produit en permanence
+> sur CCW, par construction, pas un défaut de provisioning.
 
 ---
 
