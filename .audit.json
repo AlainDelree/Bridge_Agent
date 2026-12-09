@@ -26,6 +26,26 @@
     {
       "regle": "SEC-030",
       "raison": "2026-12-03 — les trois URL littérales de services publics du code (hors commentaires : app/github_status.py, statut de GitHub ; app/issues.py, raw.githubusercontent.com ; nouveau_projet.py, dépôt github.com) sont des services tiers que Bridge_Agent appelle, pas des points où il s'expose lui-même. Risque accepté ; à revoir si une adresse d'exposition du projet (domaine, tunnel) est un jour écrite en dur."
+    },
+    {
+      "regle": "SEC-022",
+      "raison": "2026-12-08 — le watcher met son code à jour par `git pull --ff-only` depuis le dépôt GitHub public de Bridge_Agent, en début de cycle (watcher.py, rafraichir_depot) ; la mise à jour automatique au démarrage de l'interface est désactivée par défaut. Aucune vérification d'intégrité ni de signature indépendante du canal GitHub n'est faite : seul le fast-forward empêche d'écraser du code local. Risque accepté : Alain est le seul à pouvoir pousser sur ce dépôt. À revoir si un autre contributeur est autorisé ou si les commits sont signés."
+    },
+    {
+      "regle": "SEC-023",
+      "raison": "2026-12-08 — même chemin que pour SEC-022 : le code récupéré par `git pull --ff-only` n'est authentifié que par le canal GitHub (HTTPS et droits d'écriture du dépôt), sans clé de vérification distincte. Risque accepté pour un seul utilisateur ; à revoir si les commits sont signés ou si le dépôt reçoit d'autres contributeurs."
+    },
+    {
+      "regle": "SEC-024",
+      "raison": "2026-12-08 — les scripts de provisionnement Windows (provisioning/windows/) téléchargent puis exécutent sans vérification d'empreinte : `irm https://claude.ai/install.ps1 | iex` (provisionner.ps1, installeur officiel de Claude Code) et `irm https://astral.sh/uv/install.ps1 | iex` (installer_windows_seul.ps1, installeur officiel de uv) ; provisionner.ps1 télécharge aussi par Invoke-WebRequest des installeurs de leurs éditeurs (OpenSSL, Windows App Runtime, App Installer avec sa licence). Ce sont les installeurs officiels de leurs éditeurs, jamais un script reçu dans une archive de Bridge_Agent. Risque accepté ; à revoir si une autre source de téléchargement est ajoutée."
+    },
+    {
+      "regle": "SEC-026",
+      "raison": "2026-12-08 — l'issue #981 retire l'accès GitHub et refuse `git push` pour les agents Linux non interactifs en écriture et en lecture active (watcher.py, _env_github_neutralise et scripts/git_wrapper_sans_push/git). Le périmètre d'écriture lui-même n'est borné que par la consigne du prompt et la sauvegarde avant l'issue ; seule la lecture active est vérifiée après coup. Aucun `perimetre_ecriture` n'est déclaré : la règle ne peut pas conclure. La protection ne couvre ni la lecture seule, ni le rôle « chef », ni la session interactive tmux, ni les agents Windows, et vaut contre l'erreur, pas contre un contournement délibéré (un chemin absolu vers le vrai git la contourne). Risque accepté."
+    },
+    {
+      "regle": "SEC-028",
+      "raison": "2026-12-08 — le corps d'une issue est transmis tel quel à l'agent ; la seule vérification est que l'auteur de l'issue est le compte autorisé (auteurs_autorises dans watcher.py), sans contrôle du contenu. Risque accepté : un seul utilisateur. Si le compte GitHub d'Alain était pris, l'agent travaillerait sur les instructions de l'attaquant ; l'accès GitHub et le `git push` de l'agent sont neutralisés (voir SEC-026), mais l'agent garde l'accès au reste de la machine. À revoir si un deuxième compte est autorisé."
     }
   ]
 }
