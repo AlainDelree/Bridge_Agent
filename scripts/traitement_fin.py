@@ -136,16 +136,19 @@ def bip_plat(demitons: int = 0):
     samples = [int(32767 * math.sin(2 * math.pi * f_plat * t / SR)) for t in range(int(SR * dur_plat))]
     data = struct.pack('<' + 'h' * len(samples), *samples)
 
-    tmp = tempfile.mktemp(suffix='.wav')
-    w = wave.open(tmp, 'w')
-    w.setnchannels(1)
-    w.setsampwidth(2)
-    w.setframerate(SR)
-    w.writeframes(data)
-    w.close()
+    fd, tmp = tempfile.mkstemp(suffix='.wav')
+    os.close(fd)
+    try:
+        w = wave.open(tmp, 'w')
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes(data)
+        w.close()
 
-    _jouer_wav(tmp)
-    os.remove(tmp)
+        _jouer_wav(tmp)
+    finally:
+        os.remove(tmp)
 
 
 def bip(demitons: int = 0):
@@ -159,16 +162,19 @@ def bip(demitons: int = 0):
     ]
     data = struct.pack('<' + 'h' * len(samples), *samples)
 
-    tmp = tempfile.mktemp(suffix='.wav')
-    w = wave.open(tmp, 'w')
-    w.setnchannels(1)
-    w.setsampwidth(2)
-    w.setframerate(SR)
-    w.writeframes(data)
-    w.close()
+    fd, tmp = tempfile.mkstemp(suffix='.wav')
+    os.close(fd)
+    try:
+        w = wave.open(tmp, 'w')
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes(data)
+        w.close()
 
-    subprocess.run(["aplay", tmp], capture_output=True)
-    os.remove(tmp)
+        subprocess.run(["aplay", tmp], capture_output=True)
+    finally:
+        os.remove(tmp)
 
 
 def son_actif() -> str:

@@ -20,14 +20,20 @@ Couvre :
 - `traitement_fin.main()` : un bip qui échoue (son introuvable, erreur
   quelconque) n'empêche jamais le POST best-effort de fin d'issue qui suit
   (SSE onglet Résultats) — c'est le bug concret corrigé par #863.
+- `traitement_fin.bip`/`bip_plat` (issue #996) : fichier temporaire créé via
+  `tempfile.mkstemp` (jamais `mktemp`) et toujours supprimé, y compris si
+  l'outil de lecture (aplay) est absent.
 
 Exécution :  python3 -m pytest tests/test_notifications_windows_863.py
 """
 
 import subprocess
 import sys
+import tempfile
 import types
 from pathlib import Path
+
+import pytest
 
 RACINE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RACINE))
@@ -172,6 +178,73 @@ def test_jouer_wav_absence_outil_ne_leve_jamais(monkeypatch):
     monkeypatch.setattr(traitement_fin.subprocess, "run", leve_absent)
 
     traitement_fin._jouer_wav("/tmp/faux.wav")  # ne doit pas lever
+
+
+# ─── traitement_fin.bip / bip_plat : fichier temporaire sécurisé (#996) ────
+
+def _fichiers_wav(dossier):
+    return [p for p in Path(dossier).iterdir() if p.suffix == ".wav"]
+
+
+def test_bip_plat_utilise_mkstemp_pas_mktemp(monkeypatch, tmp_path):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setattr(traitement_fin, "platform",
+                         types.SimpleNamespace(system=lambda: "Linux"))
+    monkeypatch.setattr(traitement_fin.subprocess, "run", lambda *a, **k: None)
+
+    def mktemp_interdit(*a, **k):
+        raise AssertionError("tempfile.mktemp ne doit plus être utilisé")
+    monkeypatch.setattr(tempfile, "mktemp", mktemp_interdit)
+
+    traitement_fin.bip_plat()
+
+    assert _fichiers_wav(tmp_path) == []
+
+
+def test_bip_utilise_mkstemp_pas_mktemp(monkeypatch, tmp_path):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setattr(traitement_fin.subprocess, "run", lambda *a, **k: None)
+
+    def mktemp_interdit(*a, **k):
+        raise AssertionError("tempfile.mktemp ne doit plus être utilisé")
+    monkeypatch.setattr(tempfile, "mktemp", mktemp_interdit)
+
+    traitement_fin.bip()
+
+    assert _fichiers_wav(tmp_path) == []
+
+
+def test_bip_plat_ne_laisse_aucun_fichier_temporaire_si_aplay_absent(monkeypatch, tmp_path):
+    """Même si l'outil de lecture est absent (aplay introuvable), aucun
+    fichier .wav ne doit rester dans le dossier temporaire (issue #996)."""
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setattr(traitement_fin, "platform",
+                         types.SimpleNamespace(system=lambda: "Linux"))
+
+    def leve_absent(*a, **k):
+        raise FileNotFoundError("aplay introuvable")
+    monkeypatch.setattr(traitement_fin.subprocess, "run", leve_absent)
+
+    traitement_fin.bip_plat()  # ne doit pas lever (avalé par _jouer_wav, inchangé)
+
+    assert _fichiers_wav(tmp_path) == []
+
+
+def test_bip_ne_laisse_aucun_fichier_temporaire_si_aplay_absent(monkeypatch, tmp_path):
+    """`bip()` (cloche) appelle `aplay` directement, sans passer par
+    `_jouer_wav` : avant #996, une erreur ici (aplay absent) laissait le
+    fichier .wav orphelin dans le dossier temporaire puisque l'`os.remove`
+    qui suivait n'était alors jamais atteint."""
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+
+    def leve_absent(*a, **k):
+        raise FileNotFoundError("aplay introuvable")
+    monkeypatch.setattr(traitement_fin.subprocess, "run", leve_absent)
+
+    with pytest.raises(FileNotFoundError):
+        traitement_fin.bip()
+
+    assert _fichiers_wav(tmp_path) == []
 
 
 # ─── traitement_fin.main() : le son ne doit jamais bloquer la fin d'issue ──
