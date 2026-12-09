@@ -12,7 +12,7 @@
 #
 # Dépendances de test (pytest) : voir requirements-dev.txt (issue #704).
 flask==3.1.3
-werkzeug==3.1.8
+werkzeug==3.1.9
 blinker==1.9.0
 click==8.4.2
 itsdangerous==2.2.0
