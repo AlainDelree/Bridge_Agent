@@ -1201,7 +1201,7 @@ function Configurer-HeureFuseau {
     if ($DryRun) {
         Info ("[DRY-RUN] Réglerait le fuseau horaire sur '$FuseauHoraire', passerait le service w32time " +
               "en démarrage automatique (puis le démarrerait), configurerait le serveur de temps " +
-              "'$ServeurTemps' (w32tm /config /manualpeerlist /syncfromflags:manual /reliable:yes /update), " +
+              "'$ServeurTemps' (w32tm /config /manualpeerlist /syncfromflags:manual /update), " +
               "puis forcerait une synchronisation (w32tm /resync).")
         return
     }
@@ -1224,7 +1224,7 @@ function Configurer-HeureFuseau {
 
     Info "Configuration du serveur de temps '$ServeurTemps'…"
     try {
-        w32tm /config /manualpeerlist:$ServeurTemps /syncfromflags:manual /reliable:yes /update | Out-Null
+        w32tm /config /manualpeerlist:$ServeurTemps /syncfromflags:manual /update | Out-Null
     } catch {
         Avert "Configuration du serveur de temps '$ServeurTemps' échouée ($($_.Exception.Message))."
     }
