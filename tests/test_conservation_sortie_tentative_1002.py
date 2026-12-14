@@ -145,6 +145,58 @@ def test_purge_desarmee_si_retention_non_positive():
     return {"ok": True}
 
 
+def test_purge_jamais_levee_si_retention_configuree_non_numerique():
+    """Issue #1003 : `_purger_sorties_agent_perimees` doit rester best-effort
+    même quand `retention_jours` n'est pas un entier (ex. `CFG` mocké dans
+    un test sans ce champ explicitement posé — `Mock` auto-généré, comme
+    vécu par `test_verification_commentaire_237.py`). Doit retomber sur la
+    valeur par défaut (30 jours) sans jamais lever, et purger en conséquence
+    (pas désarmé, contrairement à `retention_jours <= 0`)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_path = Path(tmp)
+        ancien_dossier, ancien_cfg = _isoler(tmp_path, nom_projet="projD")
+        try:
+            watcher.DOSSIER_SORTIES_AGENT.mkdir(parents=True, exist_ok=True)
+            vieux = watcher._chemin_sortie_tentative("projD", 1, 1)
+            recent = watcher._chemin_sortie_tentative("projD", 2, 1)
+            vieux.write_text("contenu", encoding="utf-8")
+            recent.write_text("contenu", encoding="utf-8")
+            il_y_a_60_jours = time.time() - 60 * 86400
+            os.utime(vieux, (il_y_a_60_jours, il_y_a_60_jours))
+
+            from unittest import mock
+            watcher._purger_sorties_agent_perimees("projD", mock.Mock())  # ne doit lever aucune exception
+
+            assert not vieux.exists(), "réglage non numérique doit retomber sur le défaut (30j) et purger"
+            assert recent.exists(), "fichier récent ne doit jamais être supprimé"
+        finally:
+            _restaurer(ancien_dossier, ancien_cfg)
+    return {"ok": True}
+
+
+def test_conserver_sortie_tentative_jamais_levee_si_retention_non_numerique():
+    """Reproduction directe de l'incident du test 237 (issue #1003) :
+    `CFG.retention_sorties_agent_jours` est un `Mock` (CFG lui-même mocké
+    sans ce champ posé). `_conserver_sortie_tentative` doit quand même
+    réussir à écrire le fichier et ne jamais lever — c'est la purge
+    best-effort qui absorbe le réglage invalide, pas l'écriture elle-même."""
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_path = Path(tmp)
+        ancien_dossier = watcher.DOSSIER_SORTIES_AGENT
+        ancien_cfg = watcher.CFG
+        watcher.DOSSIER_SORTIES_AGENT = tmp_path / "sorties_agent"
+        from unittest import mock
+        watcher.CFG = mock.Mock(nom="test1003", depot="AlainDelree/depot-inexistant-test1003")
+        try:
+            chemin = watcher._conserver_sortie_tentative(42, 1, "contenu de test")
+            assert chemin is not None, "l'écriture aurait dû réussir malgré le réglage de rétention invalide"
+            assert chemin.read_text(encoding="utf-8") == "contenu de test"
+        finally:
+            watcher.DOSSIER_SORTIES_AGENT = ancien_dossier
+            watcher.CFG = ancien_cfg
+    return {"ok": True}
+
+
 def test_sortie_conservee_integralement_avant_troncature_verdict_absent():
     """Reproduction directe du mécanisme de l'incident alchess #416 : un
     rapport de 4448 caractères SANS aucune ligne de verdict déclenche le
@@ -190,6 +242,10 @@ def main() -> int:
          test_purge_ne_supprime_que_les_fichiers_du_projet_assez_anciens),
         ("Purge désarmée si retention_jours <= 0",
          test_purge_desarmee_si_retention_non_positive),
+        ("Purge jamais levée si retention_jours configuré non numérique (#1003)",
+         test_purge_jamais_levee_si_retention_configuree_non_numerique),
+        ("_conserver_sortie_tentative jamais levée si retention non numérique (#1003)",
+         test_conserver_sortie_tentative_jamais_levee_si_retention_non_numerique),
         ("Intégration _executer_une_tentative : texte intégral conservé avant troncature #581",
          test_sortie_conservee_integralement_avant_troncature_verdict_absent),
     ]

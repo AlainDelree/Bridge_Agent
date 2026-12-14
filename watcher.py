@@ -335,15 +335,22 @@ def _chemin_sortie_tentative(nom_projet: str, numero: int, tentative: int) -> Pa
 def _purger_sorties_agent_perimees(nom_projet: str, retention_jours: int) -> None:
     """Supprime automatiquement les fichiers de sortie conservée (ci-dessus)
     de CE projet plus anciens que `retention_jours` (`st_mtime`) — best-
-    effort pur, jamais levé : Alain ne doit jamais avoir besoin d'un
-    nettoyage manuel (point 5, issue #1002). `retention_jours <= 0` désarme
-    la purge (aucun fichier supprimé). Scoping par projet (préfixe du nom de
-    fichier) : chaque watcher ne touche qu'à SES propres fichiers, jamais à
-    ceux d'un autre projet qui écrirait en parallèle dans le même dossier
-    partagé `logs/sorties_agent/`."""
-    if retention_jours <= 0:
-        return
+    effort pur, jamais levé, quel que soit le type d'erreur (issue #1002,
+    durci #1003 : capter uniquement `OSError` laissait passer un
+    `retention_jours` invalide, ex. `Mock` non numérique dans un test — ce
+    mécanisme est censé ne JAMAIS faire échouer le traitement d'une issue) :
+    Alain ne doit jamais avoir besoin d'un nettoyage manuel (point 5, issue
+    #1002). `retention_jours` absent/non entier retombe silencieusement sur
+    `RETENTION_SORTIES_AGENT_JOURS_DEFAUT` (30 jours) ; `retention_jours <=
+    0` (une fois résolu) désarme la purge (aucun fichier supprimé). Scoping
+    par projet (préfixe du nom de fichier) : chaque watcher ne touche qu'à
+    SES propres fichiers, jamais à ceux d'un autre projet qui écrirait en
+    parallèle dans le même dossier partagé `logs/sorties_agent/`."""
     try:
+        if not isinstance(retention_jours, int):
+            retention_jours = RETENTION_SORTIES_AGENT_JOURS_DEFAUT
+        if retention_jours <= 0:
+            return
         if not DOSSIER_SORTIES_AGENT.is_dir():
             return
         limite = time.time() - retention_jours * 86400
@@ -354,7 +361,7 @@ def _purger_sorties_agent_perimees(nom_projet: str, retention_jours: int) -> Non
                     fichier.unlink()
             except OSError:
                 continue  # fichier disparu/illisible entre le glob et le stat/unlink : tant pis, prudence
-    except OSError as e:
+    except Exception as e:  # noqa: BLE001 — best-effort pur (issue #1002/#1003) : jamais remonté à l'appelant
         log.warning(f"Purge de {DOSSIER_SORTIES_AGENT} impossible : {e}")
 
 
@@ -364,16 +371,17 @@ def _conserver_sortie_tentative(numero: int, tentative: int, sortie: str) -> Pat
     — dans son fichier dédié (voir `_chemin_sortie_tentative`), puis purge
     best-effort les fichiers périmés de ce même projet (issue #1002).
 
-    Sécurité de fonctionnement (point 3) : une impossibilité d'écrire
-    (disque plein, droits) ne doit JAMAIS faire échouer ni retarder l'issue
-    — simple avertissement journalisé, et None retourné (l'appelant n'émet
-    alors aucune ligne de trace « chemin conservé »). Retourne le chemin
-    écrit en cas de succès."""
-    chemin = _chemin_sortie_tentative(CFG.nom, numero, tentative)
+    Sécurité de fonctionnement (point 3, durci #1003) : AUCUNE erreur de ce
+    mécanisme — qu'elle vienne de l'écriture disque (plein, droits) ou
+    d'ailleurs (ex. un réglage de configuration mocké/invalide dans un test)
+    — ne doit JAMAIS faire échouer ni retarder l'issue : simple avertissement
+    journalisé, et None retourné (l'appelant n'émet alors aucune ligne de
+    trace « chemin conservé »). Retourne le chemin écrit en cas de succès."""
     try:
+        chemin = _chemin_sortie_tentative(CFG.nom, numero, tentative)
         chemin.parent.mkdir(parents=True, exist_ok=True)
         chemin.write_text(sortie, encoding="utf-8")
-    except OSError as e:
+    except Exception as e:  # noqa: BLE001 — best-effort pur (issue #1002/#1003) : jamais remonté à l'appelant
         log.warning(
             f"  ⚠ Issue #{numero} tentative {tentative} : écriture de la sortie "
             f"complète impossible ({e}) — texte intégral non conservé sur disque "
