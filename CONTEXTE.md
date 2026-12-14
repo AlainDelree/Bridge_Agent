@@ -62,3 +62,5 @@ Structure du code, modules `app/`, décisions : `ARCHITECTURE.md` §1-2.
   l'interruption d'une issue.
 - `docs/contexte/lancement_agent.md` — à lire avant de toucher à
   l'environnement/l'accès GitHub de l'agent lancé.
+- `BRIDGE_AGENT_DOC.md §19.2` — à lire avant de toucher à la sortie
+  conservée de l'agent (`logs/sorties_agent/`, hors worktree).

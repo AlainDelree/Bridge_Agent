@@ -294,6 +294,96 @@ def _purger_demande_interruption(nom_projet: str, numero: int) -> None:
         log.warning(f"Suppression de la demande d'interruption {nom_projet}#{numero} impossible : {e}")
 
 
+# ─── Conservation intégrale de la sortie de l'agent (issue #1002) ─────────
+# Diagnostic #1000 (incident alchess #416) : seule la sortie TRONQUÉE (voir
+# LIMITE_STDERR_LOG, garde-fous #581/#757 dans `_executer_une_tentative`) ou
+# celle affichée dans le commentaire GitHub (également plafonnée) survivait
+# à une tentative — sur un rapport de 4448 caractères, les 2448 premiers
+# avaient disparu, rendant tout diagnostic ultérieur impossible (nombre de
+# lancements de pytest, résultat...). Conservée ici hors de tout worktree —
+# jamais effacée par une fusion ou une suppression de worktree, jamais
+# happée par un commit — et AVANT toute analyse de `sortie` (détection du
+# verdict comprise, inchangée par ailleurs).
+DOSSIER_SORTIES_AGENT = DOSSIER_LOGS / "sorties_agent"
+
+RETENTION_SORTIES_AGENT_JOURS_DEFAUT = 30  # réglable par projet, clé
+# RETENTION_SORTIES_AGENT_JOURS du .conf — voir Config.retention_sorties_
+# agent_jours. Aucun mécanisme de rotation AUTOMATIQUE par ÂGE n'existait
+# déjà dans le dépôt pour s'y greffer (JournalRotatifDate, plus bas, fait
+# tourner watcher-<nom>.log par TAILLE/COMPTE ; scripts/archiver_historique.py
+# est un archivage par âge mais à lancement MANUEL uniquement) — 30 jours
+# choisi par cohérence avec la durée de session web (app/__init__.py) et
+# comme compromis entre un historique exploitable pour un diagnostic différé
+# et une occupation disque bornée.
+
+
+def _chemin_sortie_tentative(nom_projet: str, numero: int, tentative: int) -> Path:
+    """Chemin FIXE du fichier conservant le texte intégral de la sortie
+    d'UNE tentative (issue #1002) : `logs/sorties_agent/<projet>-issue
+    <numero>-tentative<N>.txt` — même convention de nom assaini que
+    `_chemin_rapport_interactif` (projet, numéro d'issue et numéro de
+    tentative tous identifiables sans ambiguïté, portable Linux/Windows :
+    seuls lettres/chiffres/tiret/underscore). Un fichier par TENTATIVE
+    (jamais écrasé entre deux tentatives d'une même issue) : une relance
+    (nouveau traitement) repart à `tentative=1`, ce qui peut écraser un
+    fichier d'une relance précédente du même numéro — comportement voulu,
+    au même titre que le rapport interactif réutilise le même chemin d'une
+    relance à l'autre."""
+    return DOSSIER_SORTIES_AGENT / f"{_nom_projet_assaini(nom_projet)}-issue{numero}-tentative{tentative}.txt"
+
+
+def _purger_sorties_agent_perimees(nom_projet: str, retention_jours: int) -> None:
+    """Supprime automatiquement les fichiers de sortie conservée (ci-dessus)
+    de CE projet plus anciens que `retention_jours` (`st_mtime`) — best-
+    effort pur, jamais levé : Alain ne doit jamais avoir besoin d'un
+    nettoyage manuel (point 5, issue #1002). `retention_jours <= 0` désarme
+    la purge (aucun fichier supprimé). Scoping par projet (préfixe du nom de
+    fichier) : chaque watcher ne touche qu'à SES propres fichiers, jamais à
+    ceux d'un autre projet qui écrirait en parallèle dans le même dossier
+    partagé `logs/sorties_agent/`."""
+    if retention_jours <= 0:
+        return
+    try:
+        if not DOSSIER_SORTIES_AGENT.is_dir():
+            return
+        limite = time.time() - retention_jours * 86400
+        prefixe = _nom_projet_assaini(nom_projet)
+        for fichier in DOSSIER_SORTIES_AGENT.glob(f"{prefixe}-issue*-tentative*.txt"):
+            try:
+                if fichier.stat().st_mtime < limite:
+                    fichier.unlink()
+            except OSError:
+                continue  # fichier disparu/illisible entre le glob et le stat/unlink : tant pis, prudence
+    except OSError as e:
+        log.warning(f"Purge de {DOSSIER_SORTIES_AGENT} impossible : {e}")
+
+
+def _conserver_sortie_tentative(numero: int, tentative: int, sortie: str) -> Path | None:
+    """Écrit le texte INTÉGRAL (non tronqué) de `sortie` — telle que renvoyée
+    par `lancer_claude`, AVANT toute reclassification/troncature (#581/#757)
+    — dans son fichier dédié (voir `_chemin_sortie_tentative`), puis purge
+    best-effort les fichiers périmés de ce même projet (issue #1002).
+
+    Sécurité de fonctionnement (point 3) : une impossibilité d'écrire
+    (disque plein, droits) ne doit JAMAIS faire échouer ni retarder l'issue
+    — simple avertissement journalisé, et None retourné (l'appelant n'émet
+    alors aucune ligne de trace « chemin conservé »). Retourne le chemin
+    écrit en cas de succès."""
+    chemin = _chemin_sortie_tentative(CFG.nom, numero, tentative)
+    try:
+        chemin.parent.mkdir(parents=True, exist_ok=True)
+        chemin.write_text(sortie, encoding="utf-8")
+    except OSError as e:
+        log.warning(
+            f"  ⚠ Issue #{numero} tentative {tentative} : écriture de la sortie "
+            f"complète impossible ({e}) — texte intégral non conservé sur disque "
+            f"(issue #1002)."
+        )
+        return None
+    _purger_sorties_agent_perimees(CFG.nom, CFG.retention_sorties_agent_jours)
+    return chemin
+
+
 # ─── Résistance à une coupure réseau (issue #952) ──────────────────────────
 # Constat du 24/11/2026 (coupure internet ~14:10-14:35) : trois issues
 # laissées dans un état bancal sur trois projets différents, le travail
@@ -1685,6 +1775,7 @@ class Config:
     tonalite_bip: int      = 0     # décalage de tonalité du bip en demi-tons, propre au projet (issue #526) ; 0 = tonalité normale
     log_taille_max_mo: int = 1     # rotation quand le journal dépasse cette taille (Mo)
     log_archives: int      = 5     # nombre d'archives datées conservées
+    retention_sorties_agent_jours: int = RETENTION_SORTIES_AGENT_JOURS_DEFAUT  # issue #1002 — effacement auto des fichiers de sortie conservée (logs/sorties_agent/) plus anciens que cette durée ; <= 0 = purge désarmée
     cmd_backup: str        = ""    # commande de sauvegarde avant modif (mode écriture)
     perimetre: str         = ""    # dossier(s) autorisés pour CCL (vide = pas de restriction)
     agent: str             = "claude"  # agent d'exécution CLI du projet (clé AGENT, issue #759) — "claude" par défaut ; une clé absente donne exactement le comportement historique. Voir AGENTS_CONNUS plus bas pour ce que cette valeur pilote (commande, pré-vol d'auth, reconnaissance de process, gabarit de prompt).
@@ -1807,6 +1898,7 @@ def charger_config(chemin: Path) -> Config:
         tonalite_bip = entier("TONALITE_BIP", 0),
         log_taille_max_mo = entier("LOG_TAILLE_MAX_MO", 1),
         log_archives      = entier("LOG_ARCHIVES", 5),
+        retention_sorties_agent_jours = entier("RETENTION_SORTIES_AGENT_JOURS", RETENTION_SORTIES_AGENT_JOURS_DEFAUT),
         cmd_backup        = brut.get("CMD_BACKUP", ""),
         perimetre         = brut.get("PERIMETRE", ""),
         agent             = agent,
@@ -9712,6 +9804,22 @@ def _executer_une_tentative(numero: int, titre: str, body: str, dry_run: bool, m
                                    commit_sauvegarde_watcher=commit_sauvegarde_watcher,
                                    backup_watcher_nouveaux_suivis=backup_watcher_nouveaux_suivis)
     duree_tentative = time.monotonic() - debut_tentative
+
+    # Conservation intégrale de la sortie de l'agent (issue #1002, diagnostic
+    # #1000, incident alchess #416) : AVANT toute analyse de `sortie` — y
+    # compris les deux reclassifications #581/#757 juste en dessous, qui
+    # TRONQUENT `sortie` (LIMITE_STDERR_LOG) dès qu'un verdict est absent ou
+    # explicitement d'échec — pour qu'une tentative dont le rapport dépasse
+    # cette limite reste intégralement relisible après coup. `dry_run` exclu
+    # (comme le reste des garde-fous ci-dessous) : sa sortie fixe ne vient
+    # d'aucun agent réel, rien à conserver.
+    if not dry_run:
+        chemin_sortie_conservee = _conserver_sortie_tentative(numero, tentative, sortie)
+        if chemin_sortie_conservee is not None:
+            log.info(
+                f"  Sortie complète de la tentative {tentative} conservée : "
+                f"{chemin_sortie_conservee}"
+            )
 
     # `stderr_brut` (issue #761) : capturé ICI, AVANT les deux reclassifications
     # #581/#757 ci-dessous qui peuvent écraser `sortie` par un message

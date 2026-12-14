@@ -142,6 +142,16 @@ l'interface elle-même (boutons ▶/↺ du panneau Infrastructure,
 auto-démarrage de `new_issue.py`) garde l'arrêt immédiat — comportement
 Linux (systemd ne lance jamais ce script) strictement inchangé.
 
+- **`logs/sorties_agent/`** (gitignoré, issue #1002) : texte intégral
+  (non tronqué) de la sortie de l'agent pour CHAQUE tentative, quelle qu'en
+  soit l'issue — fichier `<projet>-issue<numéro>-tentative<N>.txt`, écrit
+  par `watcher._conserver_sortie_tentative` AVANT toute analyse de la
+  sortie (détection du verdict comprise, elle, inchangée). Best-effort pur
+  (une écriture ratée n'affecte jamais l'issue, simple avertissement dans
+  `logs/watcher-<nom>.log`) ; effacement automatique des fichiers plus
+  anciens que `RETENTION_SORTIES_AGENT_JOURS` (30 jours par défaut, clé
+  optionnelle du `.conf`) à chaque écriture, par projet — voir §19.2.
+
 ### 3.3 Format attendu du fichier
 
 Un en-tête `| CHAMP | Valeur |` optionnel et une ligne `#Titre: ...`, dans
@@ -1417,9 +1427,32 @@ désormais dans `watcher.py` — SEULE source, importée par `app/issues.py` —
 pour que le watcher puisse, au lancement d'une issue, figer l'EXACTE même
 estimation que celle déjà affichée, sans dupliquer ce calcul.
 
+### 19.2 Conservation et rétention de la sortie de l'agent (issue #1002)
+
+`logs/sorties_agent/<projet>-issue<numéro>-tentative<N>.txt` (§3.2) :
+texte intégral de chaque tentative, écrit par `_conserver_sortie_tentative`
+juste après `lancer_claude`, avant toute troncature/reclassification
+(#581/#757) ou détection de verdict — celle-ci reste inchangée, fondée sur
+le texte intégral comme avant cette issue. Purgé automatiquement à chaque
+écriture (`_purger_sorties_agent_perimees`, best-effort, par projet) :
+fichiers plus anciens que `Config.retention_sorties_agent_jours` (clé
+`.conf` optionnelle `RETENTION_SORTIES_AGENT_JOURS`, 30 jours par défaut —
+aucun mécanisme de rotation par ÂGE n'existait déjà pour les autres
+journaux : `JournalRotatifDate` tourne par taille/compte,
+`scripts/archiver_historique.py` par âge mais à lancement manuel
+uniquement). `retention_jours <= 0` désarme la purge.
+
 ---
 
-*Dernière mise à jour : 5 décembre 2026 — issue #981 (SEC-026), agent
+*Dernière mise à jour : 14 décembre 2026 — issue #1002, conservation
+intégrale de la sortie de l'agent à chaque tentative (diagnostic #1000,
+incident alchess #416) : nouveau §3.2 (dossier `logs/sorties_agent/`,
+gitignoré, hors worktree) et nouveau §19.2 (écriture par
+`_conserver_sortie_tentative` avant toute troncature/détection de verdict,
+qui restent inchangées, et purge automatique par âge — 30 jours par
+défaut, clé `.conf` optionnelle `RETENTION_SORTIES_AGENT_JOURS`).*
+
+*Mise à jour précédente : 5 décembre 2026 — issue #981 (SEC-026), agent
 Linux lancé sans accès GitHub et refus technique du `git push` : §5 (mode
 écriture) et nouveau §8.4 décrivent ce qui est désormais appliqué
 techniquement (environnement nettoyé — jetons, config `gh`, aide
