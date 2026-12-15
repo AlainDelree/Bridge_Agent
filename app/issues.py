@@ -1356,12 +1356,13 @@ def _parser_timeout(body: str, titre: str = "", cfg=None, mode: str | None = Non
 
 def _parser_priorite(body: str) -> str:
     """PRIORITE lue dans l'en-tête bridge du body ; défaut 'normale'.
-    Miroir de watcher.extraire_priorite."""
+    Miroir de watcher.extraire_priorite — comparaison EXACTE du nom de champ
+    (pas un simple `in`, issue #1004) pour ne pas confondre avec le champ
+    distinct PRIORITE_CPU (priorité PROCESSUS, §6 du DOC)."""
     for ligne in body.splitlines():
-        if "PRIORITE" in ligne.upper():
-            parts = ligne.split("|")
-            if len(parts) >= 3:
-                return parts[2].strip().lower()
+        parts = ligne.split("|")
+        if len(parts) >= 3 and parts[1].strip().upper() == "PRIORITE":
+            return parts[2].strip().lower()
     return "normale"
 
 

@@ -316,6 +316,16 @@ RETENTION_SORTIES_AGENT_JOURS_DEFAUT = 30  # réglable par projet, clé
 # comme compromis entre un historique exploitable pour un diagnostic différé
 # et une occupation disque bornée.
 
+NICE_PRIORITE_BASSE_DEFAUT = 15  # réglable par projet, clé NICE_PRIORITE_BASSE
+# du .conf — voir Config.nice_priorite_basse et _cmd_avec_priorite_basse
+# (issue #1004, champ d'en-tête PRIORITE_CPU). Échelle `nice` : 0 = priorité
+# normale (défaut système), 19 = la plus basse possible. 15 choisi comme
+# compromis — nettement en dessous de toute tâche normale du poste (dont une
+# partie d'échecs Stockfish, prioritaire), mais pas la valeur extrême (19) :
+# sur une machine saturée, une issue à ce niveau continue d'obtenir un peu de
+# temps CPU plutôt que de risquer la famine complète et un dépassement du
+# TIMEOUT.
+
 
 def _chemin_sortie_tentative(nom_projet: str, numero: int, tentative: int) -> Path:
     """Chemin FIXE du fichier conservant le texte intégral de la sortie
@@ -1034,6 +1044,60 @@ def _env_github_neutralise(env_base: dict) -> dict:
             f"technique de `git push` NON appliqué pour ce lancement."
         )
     return env
+
+
+# ─── Priorité CPU basse à la demande (issue #1004, champ d'en-tête
+# PRIORITE_CPU) ──────────────────────────────────────────────────────────────
+# Besoin : une partie d'échecs (Stockfish, très gourmand en CPU) tournant sur
+# le même poste que le watcher ne doit pas être ralentie par une issue en
+# cours (et surtout par les suites de tests qu'elle lance, plusieurs minutes
+# de calcul) quand Alain le demande explicitement, issue par issue — jamais
+# par défaut (comportement normal inchangé, priorité système standard).
+#
+# Piste retenue, la plus simple après lecture de lancer_claude : préfixer la
+# commande RÉELLE lancée (`cmd`, construite par AGENTS_CONNUS[...]["construire_
+# cmd"] ou _construire_cmd_claude_interactif, selon le chemin) par `nice -n
+# <niveau>`. `nice` règle SA PROPRE priorité (toujours permis pour un
+# utilisateur normal quand on l'ABAISSE, comme ici) puis fait un exec() du
+# programme demandé : l'image mémoire est remplacée, mais la priorité déjà
+# réglée est conservée — CCL tourne alors directement sous cette priorité,
+# et tout ce qu'il lance ensuite (pytest, builds...) en hérite par
+# fork/exec, sans aucune autre modification de lancer_claude (cmd, Popen,
+# gestion du code retour/sortie/TIMEOUT strictement inchangés par ailleurs).
+def _priorite_cpu_basse_demandee(body: str) -> bool:
+    """True si l'en-tête de l'issue porte `| PRIORITE_CPU | basse |`
+    (insensible à la casse/aux espaces) — toute autre valeur, champ vide ou
+    absent : False (priorité normale, comportement par défaut inchangé).
+    Nom DISTINCT du champ `PRIORITE` déjà existant (valeurs haute/critique,
+    §6 du DOC) : aucun rapport entre les deux. Comparaison EXACTE du nom de
+    champ (`parts[1].strip().upper() == "PRIORITE_CPU"`, pas un simple
+    `in`) — même précaution que extraire_priorite ci-dessus, pour la raison
+    symétrique : un simple test de sous-chaîne sur "PRIORITE_CPU" matcherait
+    aussi une ligne PRIORITE normale si elle était cherchée naïvement par
+    préfixe inverse ; exact des deux côtés, aucune ambiguïté possible."""
+    for ligne in (body or "").splitlines():
+        parts = ligne.split("|")
+        if len(parts) >= 3 and parts[1].strip().upper() == "PRIORITE_CPU":
+            return parts[2].strip().lower() == "basse"
+    return False
+
+
+def _cmd_avec_priorite_basse(cmd: list[str], numero: int) -> list[str]:
+    """Préfixe `cmd` par `nice -n CFG.nice_priorite_basse` (chemin résolu du
+    binaire, jamais le seul nom nu — indépendant d'un PATH différent au
+    moment de l'exécution réelle, notamment pour la session tmux du mode
+    interactif). Repli SANS modification si `nice` est introuvable dans le
+    PATH de ce watcher — un simple avertissement journalisé, jamais un
+    blocage du lancement (issue #1004, point de robustesse)."""
+    chemin_nice = shutil.which("nice")
+    if chemin_nice is None:
+        log.warning(
+            f"  ⚠️  Issue #{numero} : priorité CPU basse demandée (PRIORITE_CPU) "
+            f"mais la commande 'nice' est introuvable dans le PATH de ce watcher "
+            f"— lancement à priorité normale malgré tout."
+        )
+        return cmd
+    return [chemin_nice, "-n", str(CFG.nice_priorite_basse)] + cmd
 
 
 def _deduire_mode(labels: list[str]) -> str:
@@ -1798,6 +1862,7 @@ class Config:
     max_write_parallele: int = 2   # parallélisation mode_write via git worktrees (issue #337) : nombre max de tâches mode_write concurrentes, effectivement appliqué (déjà plafonné à 4, issue #568). 1 = comportement séquentiel historique (aucun worktree, aucun thread). 0 = désactivé (identique à 1).
     max_write_parallele_brut: int = 2  # valeur MAX_WRITE_PARALLELE telle que lue dans le .conf, AVANT plafonnement (issue #568) — sert uniquement à détecter et signaler un dépassement manuel à chaque cycle ; ne jamais l'utiliser pour piloter la parallélisation elle-même (voir max_write_parallele).
     seuil_alerte_worktrees: int = 3  # alerte accumulation de worktrees (issue #432) : au-delà de ce nombre de worktrees secondaires actifs (hors REP_TRAVAIL), un log.warning est émis à chaque cycle — le nettoyage (merge + git worktree remove + git branch -d) reste manuel, cf. WORKTREES.md.
+    nice_priorite_basse: int = NICE_PRIORITE_BASSE_DEFAUT  # niveau `nice` (10-19) appliqué au lancement de CCL quand l'issue porte `| PRIORITE_CPU | basse |` (issue #1004) — clé NICE_PRIORITE_BASSE du .conf, défaut 15. Sans effet si aucune issue ne demande cette priorité.
 
     @property
     def fichier_log(self) -> Path:
@@ -1921,6 +1986,7 @@ def charger_config(chemin: Path) -> Config:
         max_write_parallele = min(entier("MAX_WRITE_PARALLELE", 2), 4),
         max_write_parallele_brut = entier("MAX_WRITE_PARALLELE", 2),
         seuil_alerte_worktrees = entier("SEUIL_ALERTE_WORKTREES", 3),
+        nice_priorite_basse = entier("NICE_PRIORITE_BASSE", NICE_PRIORITE_BASSE_DEFAUT),
     )
 
 
@@ -3149,12 +3215,17 @@ def issue_traitable(issue: dict) -> bool:
     return LABEL_ECHEC not in labels and LABEL_FAIT not in labels
 
 def extraire_priorite(body: str) -> str:
-    """Extrait la priorité depuis le body de l'issue (en-tête bridge)."""
+    """Extrait la priorité depuis le body de l'issue (en-tête bridge).
+
+    Comparaison EXACTE du nom de champ (`parts[1].strip().upper() ==
+    "PRIORITE"`, pas un simple `in`, issue #1004) : depuis l'ajout du champ
+    distinct `PRIORITE_CPU` (priorité PROCESSUS, sans rapport avec celui-ci,
+    §6 du DOC), un simple test de sous-chaîne confondrait les deux lignes
+    (« PRIORITE » est un préfixe de « PRIORITE_CPU »)."""
     for ligne in body.splitlines():
-        if "PRIORITE" in ligne.upper():
-            parts = ligne.split("|")
-            if len(parts) >= 3:
-                return parts[2].strip().lower()
+        parts = ligne.split("|")
+        if len(parts) >= 3 and parts[1].strip().upper() == "PRIORITE":
+            return parts[2].strip().lower()
     return "normale"
 
 def est_titre_chef(titre: str) -> bool:
@@ -6681,6 +6752,12 @@ def lancer_claude(numero: int, titre: str, body: str, dry_run: bool,
     point 3) la consigne historique demandant à l'agent de le faire
     lui-même, inchangée caractère pour caractère.
 
+    Priorité CPU basse (issue #1004) : lue directement dans `body` (champ
+    d'en-tête `PRIORITE_CPU`, voir `_priorite_cpu_basse_demandee`) — AUCUN
+    paramètre dédié, aucun changement de signature. Linux (CCL) uniquement,
+    chemin automatique ET tmux (mode_tmux) tous deux concernés ; absent ou
+    toute valeur autre que `basse` : comportement strictement inchangé.
+
     Retourne (succès, sortie).
     """
     if mode == MODE_LECTURE_ACTIVE and chemin_scratch is None:
@@ -7081,6 +7158,14 @@ Si la tâche échoue, remplace la toute première ligne par {MARQUEUR_VERDICT_EC
         log.info(f"[DRY-RUN] Claude Code serait lancé pour issue #{numero} (mode {mode_txt}, cwd {cwd_effectif})")
         return True, f"[DRY-RUN] Tâche simulée avec succès (mode {mode_txt})."
 
+    # Priorité CPU basse à la demande (issue #1004, champ PRIORITE_CPU) —
+    # calculée UNE SEULE FOIS ici, réutilisée par les deux chemins (tmux et
+    # automatique) ci-dessous. Linux (CCL) UNIQUEMENT : même périmètre que le
+    # refus technique du push (os.name != "nt", voir nettoyer_github plus
+    # bas) — l'équivalent Windows n'est pas traité par cette issue (voir
+    # rapport de clôture #1004).
+    priorite_cpu_basse = os.name != "nt" and _priorite_cpu_basse_demandee(body)
+
     # Construction de la commande et de ses options par MODE : déléguée à
     # AGENTS_CONNUS[CFG.agent] (issue #759) — voir _construire_cmd_claude pour
     # le détail des options (--model, --dangerously-skip-permissions,
@@ -7116,6 +7201,8 @@ Si la tâche échoue, remplace la toute première ligne par {MARQUEUR_VERDICT_EC
             )
             chemin_reglages = None
         cmd_tmux = _construire_cmd_claude_interactif(mode, modele, prompt, chemin_reglages)
+        if priorite_cpu_basse:
+            cmd_tmux = _cmd_avec_priorite_basse(cmd_tmux, numero)
         env_extra = {"BRIDGE_PROJET": CFG.nom, "BRIDGE_ISSUE": str(numero)}
         return _lancer_session_tmux(nom_session, cmd_tmux, cwd_effectif, env_extra)
 
@@ -7123,6 +7210,9 @@ Si la tâche échoue, remplace la toute première ligne par {MARQUEUR_VERDICT_EC
         cmd = AGENTS_CONNUS[CFG.agent]["construire_cmd"](mode, modele, prompt, cwd_effectif)
     except (ModeAgentIndisponible, PromptTropLong) as e:
         return False, str(e)
+    cmd_sans_priorite = cmd
+    if priorite_cpu_basse:
+        cmd = _cmd_avec_priorite_basse(cmd, numero)
 
     # Popen (plutôt que subprocess.run) pour garder la main sur le PID : le
     # nettoyage de l'arbre de process (issue #247, révisé #249) doit
@@ -7185,7 +7275,22 @@ Si la tâche échoue, remplace la toute première ligne par {MARQUEUR_VERDICT_EC
     proc = None
     job_windows = None
     try:
-        proc = subprocess.Popen(cmd, **kwargs_popen)
+        try:
+            proc = subprocess.Popen(cmd, **kwargs_popen)
+        except OSError as e:
+            if cmd is cmd_sans_priorite:
+                raise
+            # La commande 'nice' elle-même a échoué à l'exécution (absence déjà
+            # écartée par _cmd_avec_priorite_basse via shutil.which, mais un
+            # autre échec reste possible) : repli sur un lancement normal,
+            # jamais un blocage de la tâche pour cette seule raison (issue
+            # #1004, point de robustesse).
+            log.warning(
+                f"  ⚠️  Issue #{numero} : lancement à priorité CPU basse en échec "
+                f"({e}) — nouvelle tentative à priorité normale."
+            )
+            cmd = cmd_sans_priorite
+            proc = subprocess.Popen(cmd, **kwargs_popen)
         if os.name == "nt":
             # Doit être fait ICI, pendant que proc est vivant : l'assignation
             # au job est la seule chose qui rend le nettoyage fiable (issue
@@ -8972,6 +9077,15 @@ def _deduire_mode_et_logguer(numero: int, titre: str, body: str, labels: list[st
     _interactif, avertissement_interactif = est_interactif(labels, mode)
     if avertissement_interactif:
         log.warning(f"  ⚠️  Issue #{numero} : {avertissement_interactif}")
+    # Champ PRIORITE_CPU (issue #1004) : purement informatif ici — l'effet
+    # réel (préfixe `nice`) est appliqué dans lancer_claude, qui relit `body`
+    # lui-même (voir _priorite_cpu_basse_demandee). Linux (CCL) uniquement,
+    # comme le reste de ce mécanisme — pas de log trompeur côté Windows.
+    if os.name != "nt" and _priorite_cpu_basse_demandee(body):
+        log.info(
+            f"  🐢 Issue #{numero} : priorité CPU basse demandée (PRIORITE_CPU) — "
+            f"CCL sera lancé avec `nice -n {CFG.nice_priorite_basse}` (issue #1004)."
+        )
     return mode, mode_txt, priorite, critique, timeout, modele, avertissement_mode
 
 
@@ -10241,9 +10355,17 @@ def _finaliser_succes(numero: int, titre: str, body: str, labels: list[str], mod
     # Issue interactive (étude #888, étape 1 — issue #900) : sa durée dépend
     # d'Alain, pas de la tâche — exclue de l'historique des durées ET de la
     # calibration du TIMEOUT, ni l'un ni l'autre n'étant appelés pour elle.
+    # Issue à priorité CPU basse (issue #1004, champ PRIORITE_CPU) : même
+    # exclusion, même raison — sa durée dépend de l'occupation du poste au
+    # moment du lancement (ex. une partie d'échecs en cours), pas de la
+    # tâche elle-même ; la mélanger à l'historique fausserait la
+    # calibration des issues normales, PRIORITE_CPU comprise (aucune
+    # distinction entre « lent car occupé » et « lent car la tâche est
+    # lourde » n'étant possible après coup).
     interactif, _ = est_interactif(labels, mode)
+    priorite_cpu_basse_close = os.name != "nt" and _priorite_cpu_basse_demandee(body)
     suggere = None
-    if not interactif:
+    if not interactif and not priorite_cpu_basse_close:
         enregistrer_duree(
             CFG.nom,
             type_issue_close,
@@ -10320,8 +10442,12 @@ def _tracer_tentative_expiree(numero: int, titre: str, body: str, labels: list[s
     Issue interactive (étude #888, étape 1 — issue #900) : exclue de cette
     trace comme de la calibration (ni `enregistrer_duree` ni
     `maj_calibration_timeout` ne sont appelés), même principe que
-    `_finaliser_succes` — sa durée dépend d'Alain, pas de la tâche."""
+    `_finaliser_succes` — sa durée dépend d'Alain, pas de la tâche. Même
+    exclusion pour une issue à priorité CPU basse (issue #1004, champ
+    PRIORITE_CPU) — voir le commentaire équivalent dans `_finaliser_succes`."""
     if est_interactif(labels, mode)[0]:
+        return
+    if os.name != "nt" and _priorite_cpu_basse_demandee(body):
         return
     type_issue_expire = deduire_type_issue(titre, body)
     mode_expire        = _etiquette_calibration(mode)

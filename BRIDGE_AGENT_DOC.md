@@ -546,6 +546,7 @@ Le watcher lit ces champs dans le tableau markdown de l'en-tête :
 | `COMPLEXITE` | **uniquement** `rapide` / `court` / `normal` / `lourd` — aucun autre mot | **Obligatoire dans toute issue, quel que soit le MODE** (lecture, lecture active, écriture) — estimée par Claude Chat au moment de rédiger l'issue, jamais omise. 4e dimension de la calibration automatique du TIMEOUT (voir §19). `Absent ou non reconnu = normal` est un **repli technique du code**, pas un choix de rédaction légitime (voir encadré ci-dessous, issue #843). |
 | `RESEAU` | `oui` ou `non` | Tag réseau pour la calibration TIMEOUT (voir §19) : `oui` = issue impliquant de lourdes opérations réseau, `non` = purement locale. Optionnel. |
 | `INTERACTIF` | `oui` | **Spécifique à `issues_inbox/`** (étude #888, étape 1 — issue #900) — pose le label `mode_interactif` à la création, sur le même principe que `MODE` ci-dessus. Toute autre valeur ou champ absent : issue automatique, sans rejet. N'arme encore rien au lancement de CCL à cette étape ; exclut seulement l'issue de la calibration automatique du TIMEOUT. Jamais retenu en lecture seule ni sur une issue destinée à Windows, voir §4. |
+| `PRIORITE_CPU` | `basse` | **CCL (Linux) uniquement**, issue #1004 — lance CCL avec une priorité **PROCESSEUR** basse (`nice`), héritée par tous les processus qu'il démarre (tests, builds), pour ne pas ralentir une autre tâche du poste (ex. une partie d'échecs Stockfish). Sans rapport avec le champ `PRIORITE` ci-dessus (nombre d'essais) — noms volontairement distincts. Absent, vide, `normale` ou toute autre valeur : priorité normale, comportement inchangé (défaut), sans rejet de l'issue. Niveau exact réglable par la clé `NICE_PRIORITE_BASSE` du `.conf` (défaut 15, échelle `nice` 0-19) ; `nice` introuvable dans le PATH → repli en priorité normale avec un simple avertissement journalisé, jamais un blocage du lancement. Couvre le chemin automatique ET le mode interactif tmux (§4) ; exclu de la calibration automatique du TIMEOUT (§19), comme `INTERACTIF`. |
 
 > ⚠️ **`COMPLEXITE` obligatoire, quatre valeurs exactes (issue #843).** Une
 > mesure sur ~1500 issues fermées des dépôts du système montre ce champ
@@ -1377,6 +1378,12 @@ Ni `enregistrer_duree` (historique des durées, §19.1) ni
 à la clôture réussie comme à chaque tentative expirée — voir
 `watcher.est_interactif()` pour les deux cas de repli (lecture seule,
 destination Windows) qui désarment ce marqueur.
+
+Même exclusion pour une issue à **priorité CPU basse** (champ
+`PRIORITE_CPU`, §6, issue #1004) : sa durée dépend de l'occupation du
+poste au moment du lancement (ex. une partie d'échecs en cours), pas de la
+tâche elle-même — la mélanger à l'historique fausserait la calibration de
+toutes les autres issues.
 
 ### 19.1 Format d'une ligne de `logs/historique_durees.json` (issue #845)
 
