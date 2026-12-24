@@ -2181,6 +2181,22 @@ AUCUN appel GitHub) —
 ligne « ⚠️ en attente du réseau — N publication(s) en attente » par projet
 concerné (réutilise la classe `pl-alerte-watcher` déjà stylée).
 
+Marqueur jamais figé (issue #1005) : constat du 21-24/12/2026 (alchess),
+marqueur périmé affiché pendant 3 jours sur un watcher pourtant inactif —
+les threads mode_write qui tiennent une raison sont DÉMONS (#337), donc
+tués sans passer par leur `finally` si le process se termine pendant qu'ils
+attendent le réseau (arrêt brutal, mais aussi un arrêt PROPRE demandé/pour
+inactivité survenant à ce moment précis). Double filet : `watcher.main()`
+supprime tout marqueur déjà présent à CHAQUE démarrage
+(`nettoyer_marqueur_panne_reseau_perime`, le compteur de raisons actives
+reparti à zéro redétectera une panne toujours en cours normalement) ET
+chaque sortie du watcher (signal, extinction pour inactivité, exception non
+interceptée) vide elle-même le compteur et retire le marqueur
+(`_reinitialiser_panne_reseau_a_la_sortie`). Affichage : « en attente du
+réseau » n'apparaît plus jamais pour un watcher INACTIF — seul le compte de
+publications réellement en attente reste affiché dans ce cas, lui toujours
+utile (`texteAlerteReseau`, panneau_lateral.js).
+
 ### 17.6 Ce qui n'a pas changé
 
 Aucun délai, aucune règle de tentative ni aucun message ne change hors

@@ -13,6 +13,7 @@ import {
   sidebarDemarrerWatcherInbox,
   enAttenteWatcherEteint, fautAlerterWatcherEteint, doitNotifierAlerteWatcher,
   texteAlerteWatcher, DELAI_GRACE_ALERTE_WATCHER_MS, enFilePourAlerteWatcher,
+  texteAlerteReseau,
 } from '../panneau_lateral.js';
 import { api } from '../socle/api.js';
 
@@ -266,4 +267,33 @@ test('issue #999 — une issue for-linux ET une for-windows en file, watcher CCL
   const resume = { enCours: 0, enFile: 2, enFileLinux: 1 };
   assert.equal(enAttenteWatcherEteint(enFilePourAlerteWatcher(resume), false), true);
   assert.equal(texteAlerteWatcher(enFilePourAlerteWatcher(resume)), '1 en file, watcher éteint');
+});
+
+// ─── texteAlerteReseau (issue #952, corrigé #1005) ─────────────────────────
+// Constat du 24/12/2026 : un marqueur de panne réseau périmé (watcher
+// alchess inactif depuis plusieurs jours) affichait encore « en attente du
+// réseau » dans le panneau Infrastructure. « en attente du réseau » ne doit
+// plus jamais s'afficher pour un watcher INACTIF ; les publications
+// réellement en attente, elles, restent utiles à afficher même watcher
+// éteint (seront rejouées à son prochain démarrage, §17.3).
+
+test('texteAlerteReseau : watcher actif + marqueur posé → « en attente du réseau »', () => {
+  assert.equal(texteAlerteReseau(true, true, 0), 'en attente du réseau — 0 publication(s) en attente');
+});
+
+test('texteAlerteReseau : watcher INACTIF + marqueur posé (périmé), aucune publication → rien (cas #1005)', () => {
+  assert.equal(texteAlerteReseau(false, true, 0), null);
+});
+
+test('texteAlerteReseau : watcher inactif mais publications réellement en attente → affichées sans « en attente du réseau »', () => {
+  assert.equal(texteAlerteReseau(false, true, 3), '3 publication(s) en attente');
+  assert.equal(texteAlerteReseau(false, false, 3), '3 publication(s) en attente');
+});
+
+test('texteAlerteReseau : watcher actif, ni panne ni publication en attente → rien', () => {
+  assert.equal(texteAlerteReseau(true, false, 0), null);
+});
+
+test('texteAlerteReseau : watcher actif, panne ET publications en attente → les deux dans le même libellé', () => {
+  assert.equal(texteAlerteReseau(true, true, 2), 'en attente du réseau — 2 publication(s) en attente');
 });

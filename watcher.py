@@ -633,6 +633,40 @@ def _signaler_sortie_panne_reseau(raison: str) -> None:
             _chemin_marqueur_panne_reseau().unlink(missing_ok=True)
 
 
+def _reinitialiser_panne_reseau_a_la_sortie(contexte: str) -> None:
+    """Retire INCONDITIONNELLEMENT toute raison de panne réseau encore
+    active et le marqueur qui en découle, à un point de sortie du watcher
+    (arrêt demandé, extinction pour inactivité, erreur non interceptée —
+    issue #1005). Complète `nettoyer_marqueur_panne_reseau_perime` (appelée
+    au DÉMARRAGE suivant) plutôt que de la remplacer : les threads mode_write
+    qui tiennent une raison (`_attendre_retour_reseau`, raison
+    `tentative_issue_<N>`) sont des threads DÉMONS (issue #337) — à la sortie
+    du thread principal, l'interpréteur les tue immédiatement, SANS exécuter
+    leur bloc `finally` (qui retire sinon proprement leur propre raison en
+    temps normal). Sans cet appel ICI, un arrêt demandé (bouton « Arrêter »,
+    SIGTERM/SIGINT) ou une extinction pour inactivité survenant PENDANT
+    qu'un tel thread attend le retour du réseau laisserait le marqueur posé
+    jusqu'au redémarrage suivant — best-effort, jamais bloquant. `contexte`
+    : identifie la sortie dans le journal (seulement si une raison était
+    réellement active, jamais une ligne par sortie propre sans rapport).
+    Tolère un `CFG` encore absent (`None`, exception levée avant son
+    chargement) : rien à retirer sur disque dans ce cas, seul l'état en
+    mémoire (toujours vide à ce stade) l'est trivialement."""
+    with _verrou_panne_reseau:
+        raisons_actives = bool(_raisons_panne_reseau)
+        _raisons_panne_reseau.clear()
+        if CFG is not None:
+            try:
+                _chemin_marqueur_panne_reseau().unlink(missing_ok=True)
+            except OSError:
+                pass
+    if raisons_actives:
+        log.warning(
+            f"⚠ Panne réseau encore active à la sortie ({contexte}) — "
+            f"raison(s) effacée(s), marqueur retiré (issue #1005)."
+        )
+
+
 def _attendre_retour_reseau(numero: int) -> bool:
     """Sonde `_reseau_disponible()` à intervalles espacés (une seule ligne de
     journal au début et à la fin de l'attente, jamais une par sondage —
@@ -11796,6 +11830,7 @@ def _gestionnaire_signal_arret(numero_signal: int, frame) -> None:
     déjà documenté dans _arreter_pid."""
     log.info(f"Watcher arrêté par signal {_nom_signal(numero_signal)} — arrêt demandé, sortie propre.")
     DOSSIER_LOGS.joinpath(f"watcher-{CFG.nom}.pid").unlink(missing_ok=True)
+    _reinitialiser_panne_reseau_a_la_sortie(f"arrêt par signal {_nom_signal(numero_signal)}")
     sys.exit(0)
 
 
@@ -11853,6 +11888,29 @@ def detecter_arret_non_propre(cfg: Config) -> None:
         pid_ancien, _derniere_ligne_journal(cfg.fichier_log)))
 
 
+def nettoyer_marqueur_panne_reseau_perime() -> None:
+    """Un marqueur de panne réseau (issue #952, §17.5) ne doit jamais
+    survivre à son watcher (issue #1005) : appelée au tout début de `main()`,
+    AVANT le premier cycle, alors que `_raisons_panne_reseau` de CETTE
+    session démarre forcément vide — si le fichier existe quand même, c'est
+    forcément celui d'une session précédente, qu'un arrêt brutal (kill -9,
+    coupure d'alimentation, OOM killer) a empêché de le retirer lui-même
+    (`_signaler_sortie_panne_reseau`, appelé en `finally`/à la sortie de
+    panne normale, jamais atteint dans ce cas). Supprimé inconditionnellement
+    : le compteur de raisons actives reparts de zéro, une panne réseau
+    toujours en cours sera redétectée normalement dès le prochain cycle/
+    tentative — jamais perdue, seulement plus jamais figée indéfiniment."""
+    marqueur = _chemin_marqueur_panne_reseau()
+    if marqueur.exists():
+        log.warning(
+            f"⚠ Marqueur de panne réseau périmé trouvé à ce démarrage "
+            f"({marqueur.name}) — supprimé (issue #1005) : il appartient "
+            f"forcément à une session précédente (le compteur de raisons "
+            f"actives de CETTE session démarre toujours vide)."
+        )
+    marqueur.unlink(missing_ok=True)
+
+
 # ─── Boucle principale ─────────────────────────────────────────────────────────
 
 def main():
@@ -11893,6 +11951,11 @@ def main():
     # détecter, on vient de l'écraser) et avant le premier log.info de CETTE
     # session (sinon la « dernière ligne » lue serait déjà la nôtre).
     detecter_arret_non_propre(CFG)
+
+    # Marqueur de panne réseau périmé (issue #1005) — AVANT tout le reste,
+    # pour la même raison que detecter_arret_non_propre ci-dessus : au cas où
+    # la session précédente ait été tuée alors qu'elle le tenait posé.
+    nettoyer_marqueur_panne_reseau_perime()
 
     # Trace de la cause d'un arrêt, volet signal (issue #945) : SIGTERM est le
     # seul signal de terminaison qui, sans gestionnaire installé, tuerait ce
@@ -12034,6 +12097,7 @@ def main():
                     # orphelin au lieu de « inactif ».
                     pid_file = DOSSIER_LOGS / f"watcher-{CFG.nom}.pid"
                     pid_file.unlink(missing_ok=True)
+                    _reinitialiser_panne_reseau_a_la_sortie("auto-extinction pour inactivité")
                     sys.exit(EXIT_INACTIVITE)
 
         try:
@@ -12134,6 +12198,7 @@ def main():
             log.info(f"Watcher arrêté par signal {_nom_signal(signal.SIGINT)} "
                      f"— interruption terminal, sortie propre.")
             pid_file.unlink(missing_ok=True)
+            _reinitialiser_panne_reseau_a_la_sortie(f"arrêt par signal {_nom_signal(signal.SIGINT)}")
             sys.exit(0)
         except Exception as e:
             log.error(f"Erreur boucle principale : {e}")
@@ -12155,4 +12220,9 @@ if __name__ == "__main__":
         # haut, y compris via _gestionnaire_signal_arret) est seul exclu.
         log.critical(f"Watcher terminé par une exception non interceptée "
                      f"({type(e).__name__}: {e}) — la boucle principale s'arrête.")
+        # Issue #1005 : cette sortie n'est jamais propre (exception non
+        # interceptée) — même best-effort que les sorties propres
+        # ci-dessus, sinon une panne réseau active à cet instant laisserait
+        # son marqueur posé indéfiniment.
+        _reinitialiser_panne_reseau_a_la_sortie(f"exception non interceptée ({type(e).__name__})")
         raise

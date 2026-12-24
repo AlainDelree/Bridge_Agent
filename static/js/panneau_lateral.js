@@ -218,6 +218,20 @@ export function texteAlerteWatcher(enFile) {
   return `${enFile} en file, watcher éteint`;
 }
 
+// Texte de la ligne d'alerte réseau du panneau Infrastructure (issue #952,
+// corrigé #1005) — null si rien à afficher. Un marqueur de panne réseau
+// périmé (watcher inactif depuis longtemps, marqueur jamais retiré par un
+// arrêt brutal) ne doit JAMAIS afficher « en attente du réseau » : ce
+// libellé n'a de sens que si un watcher ACTIF est réellement en train
+// d'attendre. Les publications encore en attente, elles, restent une
+// information utile même watcher arrêté (elles seront rejouées à son
+// prochain démarrage, §17.3) — affichées seules, sans ce libellé, dans ce cas.
+export function texteAlerteReseau(actif, enPanneReseau, nbEnAttente) {
+  const panneAffichee = !!(actif && enPanneReseau);
+  if (!panneAffichee && !nbEnAttente) return null;
+  return (panneAffichee ? 'en attente du réseau — ' : '') + nbEnAttente + ' publication(s) en attente';
+}
+
 // ─── Bouton « Avancement » (issue #887) : commits + fichiers (committés/non
 // committés) du worktree dédié à l'issue sélectionnée, lecture seule (GET
 // /avancement/<projet>/<numero>) — pour estimer l'avancement d'une tâche en
@@ -468,6 +482,12 @@ async function rendrePanneauLateralMonitoring() {
     // l'UNIQUE lecture périodique de /watchers (aucun appel GitHub de plus).
     const enPanneReseau = !!(watchersMap[nom] && watchersMap[nom].en_panne_reseau);
     const nbEnAttente = (watchersMap[nom] && watchersMap[nom].publications_en_attente) || 0;
+    // Issue #1005 : « en attente du réseau » seulement si le watcher est
+    // ACTIF — sinon le marqueur est forcément périmé (watcher inactif ne
+    // peut pas être « en train d'attendre » quoi que ce soit) ; les
+    // publications réellement en attente, elles, restent affichées même
+    // watcher éteint (voir texteAlerteReseau ci-dessus).
+    const texteAlerteReseauLigne = texteAlerteReseau(actif, enPanneReseau, nbEnAttente);
     // Issue #956 : CONSULTÉ à chaque reconstruction (pas seulement posé une
     // fois au clic) — voir l'en-tête de interruption_projet.js.
     const decisionProjet = decisionBoutonProjet(actionProjetEnCours(registreActionsProjet, nom));
@@ -490,9 +510,8 @@ async function rendrePanneauLateralMonitoring() {
           + (enAlerte
               ? '<div class="pl-alerte-watcher">⚠️ ' + dom.echapperHtml(texteAlerteWatcher(enFileAlerteLigne)) + '</div>'
               : '')
-          + (enPanneReseau || nbEnAttente
-              ? '<div class="pl-alerte-watcher">⚠️ en attente du réseau — '
-                + nbEnAttente + ' publication(s) en attente</div>'
+          + (texteAlerteReseauLigne
+              ? '<div class="pl-alerte-watcher">⚠️ ' + dom.echapperHtml(texteAlerteReseauLigne) + '</div>'
               : '');
   });
   if (noms.length) {
