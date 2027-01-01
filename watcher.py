@@ -3604,28 +3604,52 @@ def _duree_typique_calibration(projet: str, type_issue: str, mode: str,
 def estimer_duree(historique: list, projet: str, type_issue: str, mode: str,
                    complexite: str = "normal") -> dict:
     """Estimation prédictive (médiane des durées) + niveau de fiabilité pour une
-    catégorie projet+type+mode (issue #108).
+    catégorie projet+type+mode+complexite (issue #108, affinée par COMPLEXITE
+    à l'issue #1007).
 
     Retourne un dict prêt pour le navigateur :
       - mediane   : durée médiane en secondes (int), ou None si aucune donnée
-      - n         : nombre d'échantillons de la catégorie
+      - n         : nombre d'échantillons de l'échantillon RÉELLEMENT utilisé
+                    (celui qui a servi au calcul ci-dessous)
       - fiabilite : 'aucune' (pas encore de données) | 'incertain' (rouge) |
                     'correct' (noir) | 'sur' (vert)
 
-    Repli (issue #520) : si historique_durees.json ne fournit aucun échantillon
-    récent, ou trop peu pour être significatif (< SEUIL_ESTIM_CORRECT), on se
-    rabat sur duree_typique de la combinaison correspondante dans
+    Filtrage par COMPLEXITE (issue #1007) : une issue « lourd » durant
+    nettement plus longtemps qu'une issue « rapide » du même projet/type/mode
+    (étude #1006), l'historique est d'abord filtré sur la COMPLEXITE exacte de
+    l'issue à estimer — seules les lignes qui PORTENT une COMPLEXITE
+    (`r.get("complexite")`) peuvent matcher ce premier filtre ; les lignes
+    anciennes sans ce champ n'y comptent jamais. Si cet échantillon précis est
+    trop pauvre (< SEUIL_ESTIM_CORRECT), repli sur le comportement d'avant
+    #1007 : mélange de toutes les COMPLEXITE de la catégorie (y compris les
+    lignes sans COMPLEXITE), qui inclut forcément l'échantillon précis ci-
+    dessus.
+
+    Repli calibration (issue #520) : si le mélange ne fournit lui non plus
+    aucun échantillon récent, ou trop peu pour être significatif, on se rabat
+    sur duree_typique de la combinaison correspondante dans
     logs/etat_timeout.json plutôt que d'afficher une absence d'estimation —
     utile après une perte partielle ou totale, accidentelle ou non, de
     historique_durees.json (fichier gitignoré, non versionné)."""
-    durees = [
-        r.get("duree") for r in historique
-        if r.get("projet") == projet
-        and r.get("type") == type_issue
-        and r.get("mode") == mode
-        and isinstance(r.get("duree"), (int, float))
-        and r.get("expiree") is not True
-    ]
+    def _filtrer(*, exiger_complexite: bool) -> list:
+        return [
+            r.get("duree") for r in historique
+            if r.get("projet") == projet
+            and r.get("type") == type_issue
+            and r.get("mode") == mode
+            and isinstance(r.get("duree"), (int, float))
+            and r.get("expiree") is not True
+            and (not exiger_complexite or r.get("complexite") == complexite)
+        ]
+
+    durees_complexite = _filtrer(exiger_complexite=True)
+    n_complexite = len(durees_complexite)
+    if n_complexite >= SEUIL_ESTIM_CORRECT:
+        fiabilite = "correct" if n_complexite <= SEUIL_ESTIM_SUR else "sur"
+        return {"mediane": round(_mediane(durees_complexite)), "n": n_complexite,
+                "fiabilite": fiabilite}
+
+    durees = _filtrer(exiger_complexite=False)
     n = len(durees)
     if n >= SEUIL_ESTIM_CORRECT:
         fiabilite = "correct" if n <= SEUIL_ESTIM_SUR else "sur"

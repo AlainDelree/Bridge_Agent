@@ -557,16 +557,25 @@ Le watcher lit ces champs dans le tableau markdown de l'en-tête :
 > issue qu'il rédige**, quel que soit le MODE, en choisissant **exactement**
 > l'un de ces quatre mots — tout autre mot est interdit :
 >
-> - `rapide` (durée médiane ≈ 1-2 min) — correction ponctuelle dans un seul
->   fichier, sans test ni build : un libellé, une valeur de config, une
->   couleur CSS.
-> - `court` (≈ 2-5 min) — modification simple limitée à 2-3 fichiers, sans
->   refonte ni ajout de tests.
-> - `normal` (≈ 3-15 min) — plusieurs fichiers, ajout ou adaptation de
->   tests, ou modification touchant à la fois le serveur et une page/l'IHM.
-> - `lourd` (≈ 10-30 min) — refonte ou migration, mesure/analyse portant sur
->   un périmètre étendu, ou tâche impliquant un build/une installation
->   longue.
+> - `rapide` (durée médiane ≈ 2-5 min en écriture) — correction ponctuelle
+>   dans un seul fichier, sans test ni build : un libellé, une valeur de
+>   config, une couleur CSS.
+> - `court` (≈ 5-15 min en écriture) — modification simple limitée à 2-3
+>   fichiers, sans refonte ni ajout de tests.
+> - `normal` (≈ 10-35 min en écriture) — plusieurs fichiers, ajout ou
+>   adaptation de tests, ou modification touchant à la fois le serveur et
+>   une page/l'IHM.
+> - `lourd` (≈ 20-60 min en écriture) — refonte ou migration,
+>   mesure/analyse portant sur un périmètre étendu, ou tâche impliquant un
+>   build/une installation longue.
+>
+> Ces fourchettes (issue #1007, étude #1006 sur 1767 tentatives) concernent
+> le **mode écriture** — la lecture et la lecture active restent nettement
+> plus courtes, n'exécutant ni test ni build. Un projet dont la suite de
+> tests est elle-même très longue (ex. `alchess`, `chesscoach`) doit plus
+> volontiers être évalué `lourd` dès qu'une tâche en écriture doit la
+> lancer : la durée des tests domine alors largement celle de la
+> modification elle-même.
 >
 > **En cas d'hésitation entre deux valeurs, toujours choisir la plus
 > élevée** : une issue sous-estimée (TIMEOUT trop court, échec par
@@ -1369,6 +1378,21 @@ CORRIGER après coup, comme avant.
 Voir §6 pour les champs `COMPLEXITE` et `RESEAU`, qui affinent cette
 calibration (constantes actuelles du code : `K_VARIABILITE` = 3, issue
 #475).
+
+**Filtrage par COMPLEXITE de l'estimation affichée (issue #1007, étude
+#1006).** `estimer_duree()` filtrait jusque-là l'historique par
+projet+type+mode seulement, COMPLEXITE mélangées — une issue `lourd`
+recevait donc la même estimation qu'une issue `rapide` du même projet,
+biaisant systématiquement l'estimation vers le bas (sous-estimation nette
+mesurée sur 1767 tentatives en écriture). `estimer_duree()` filtre
+désormais l'historique D'ABORD par projet+type+mode+COMPLEXITE exacte de
+l'issue, et applique le seuil minimal d'échantillon (`SEUIL_ESTIM_CORRECT`)
+à cet échantillon précis. Si cet échantillon est trop pauvre, repli sur le
+comportement d'avant #1007 (mélange de toutes les COMPLEXITE, lignes sans
+COMPLEXITE comprises), puis sur la calibration EWMA comme avant — jamais
+d'absence d'estimation affichée pour cette seule raison. Le format du champ
+`estimation_lancement` et la rétrocompatibilité (§19.1) ne changent pas ;
+le nombre `n` reflète l'échantillon réellement utilisé pour le calcul.
 
 Une issue **interactive** (label `mode_interactif`, posé via le champ
 `INTERACTIF`, §4/§6, étude #888, issue #900) est **exclue** de cette
